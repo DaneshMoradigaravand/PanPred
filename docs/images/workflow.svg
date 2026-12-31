@@ -25,8 +25,8 @@
       .card-warn { fill: #fdf6e3; stroke: #d9a404; stroke-width: 1.8; }
       .card-result { fill: #e7f4ee; stroke: #1a7f52; stroke-width: 1.8; }
       .t { fill: #0f172a; font-size: 16px; font-weight: 600; }
-      .s { fill: #475569; font-size: 12.5px; }
-      .m { fill: #64748b; font-size: 12px; font-style: italic; }
+      .s { fill: #475569; font-size: 11.5px; }
+      .m { fill: #64748b; font-size: 11px; font-style: italic; }
       .lane { fill: #94a3b8; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; }
       .flow { stroke: #64748b; stroke-width: 2; fill: none; marker-end: url(#arrow); }
       .flow-dash { stroke: #94a3b8; stroke-width: 2; fill: none; stroke-dasharray: 6 5;
@@ -70,7 +70,7 @@
     <text x="566" y="148" class="t">panpred preprocess</text>
     <text x="566" y="170" class="s">drop non-unique names,</text>
     <text x="566" y="187" class="s">collapse identical patterns,</text>
-    <text x="566" y="204" class="s">join into G / Y / S features</text>
+    <text x="566" y="204" class="s">join into G/Y/S features</text>
   </g>
 
   <g>
@@ -108,16 +108,16 @@
     <text x="50" y="350" class="s">one or more FASTA files,</text>
     <text x="50" y="367" class="s">dropped into the app or</text>
     <text x="50" y="384" class="s">passed with --fasta</text>
-    <text x="50" y="403" class="m">or a Roary presence/absence table</text>
+    <text x="50" y="403" class="m">or a Roary table you have</text>
   </g>
 
   <g>
     <rect x="272" y="300" width="186" height="112" rx="12" class="card-warn"/>
     <text x="290" y="328" class="t">Quality control</text>
-    <text x="290" y="350" class="s">genome size &#183; GC &#183; N50</text>
-    <text x="290" y="367" class="s">contig count &#183; ambiguous bases</text>
+    <text x="290" y="350" class="s">genome size &#183; GC content</text>
+    <text x="290" y="367" class="s">contigs &#183; N50 &#183; ambiguous</text>
     <text x="290" y="384" class="s">gene call rate</text>
-    <text x="290" y="403" class="m">failures are refused, not guessed</text>
+    <text x="290" y="403" class="m">failures are refused</text>
   </g>
 
   <g>
@@ -126,16 +126,16 @@
     <text x="520" y="350" class="s">k-mer containment against</text>
     <text x="520" y="367" class="s">pan_genome_reference.fa</text>
     <text x="520" y="384" class="s">k = 31, threshold 0.8</text>
-    <text x="520" y="403" class="m">no BLAST, no annotation step</text>
+    <text x="520" y="403" class="m">no BLAST, no annotation</text>
   </g>
 
   <g>
     <rect x="742" y="300" width="196" height="112" rx="12" class="card-accent"/>
     <text x="760" y="328" class="t">panpred predict</text>
-    <text x="760" y="350" class="s">features aligned to the exact</text>
-    <text x="760" y="367" class="s">order the model was trained on;</text>
-    <text x="760" y="384" class="s">missing clusters read as absent</text>
-    <text x="760" y="403" class="m">coverage travels with the call</text>
+    <text x="760" y="350" class="s">features aligned to the</text>
+    <text x="760" y="367" class="s">exact training order;</text>
+    <text x="760" y="384" class="s">missing clusters = absent</text>
+    <text x="760" y="403" class="m">coverage sent with the call</text>
   </g>
 
   <g>
@@ -167,7 +167,7 @@
   <g>
     <rect x="334" y="484" width="278" height="136" rx="12" class="card"/>
     <text x="352" y="512" class="t">What they are</text>
-    <text x="352" y="536" class="s">matched against 152 determinants</text>
+    <text x="352" y="536" class="s">matched against 96 determinants</text>
     <text x="352" y="553" class="s">from the CARD and ResFinder</text>
     <text x="352" y="570" class="s">screens of this collection,</text>
     <text x="352" y="587" class="s">plus gene-family patterns</text>
