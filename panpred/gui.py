@@ -251,6 +251,9 @@ def app_main() -> int:  # pragma: no cover - entry point for the bundled app
         bundled_models = base / "models"
         if bundled_models.is_dir() and not os.environ.get("PANPRED_MODEL_DIR"):
             os.environ["PANPRED_MODEL_DIR"] = str(bundled_models)
+        bundled_examples = base / "examples"
+        if bundled_examples.is_dir() and not os.environ.get("PANPRED_EXAMPLE_DIR"):
+            os.environ["PANPRED_EXAMPLE_DIR"] = str(bundled_examples)
         bundled_panel = base / "pan_genome_reference.fa"
         if bundled_panel.is_file() and not os.environ.get("PANPRED_PANEL"):
             os.environ["PANPRED_PANEL"] = str(bundled_panel)

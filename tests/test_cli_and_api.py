@@ -380,3 +380,15 @@ def test_headless_launch_serves_the_interface(tmp_path):
     assert "version" in status.json()
     assert page.status_code == 200
     assert "PanPred" in page.text
+
+
+def test_the_bundled_example_is_found_where_the_app_puts_it(monkeypatch, tmp_path):
+    """The app ships examples/ inside the bundle and points at it with this."""
+    from panpred.server.app import example_features
+
+    elsewhere = tmp_path / "Contents" / "Resources" / "examples"
+    elsewhere.mkdir(parents=True)
+    table = elsewhere / "example_gene_presence_absence.csv"
+    table.write_text("Gene,a,b\nblaTEM,1,0\n", encoding="utf-8")
+    monkeypatch.setenv("PANPRED_EXAMPLE_DIR", str(elsewhere))
+    assert example_features() == table

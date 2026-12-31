@@ -82,7 +82,16 @@ jobs:
           echo "--- /api/status ---"
           cat "$RUNNER_TEMP/status.json"
           grep -q "PanPred" "$RUNNER_TEMP/index.html"
-          python3 -c "import json,os,sys; d=json.load(open(os.environ['RUNNER_TEMP']+'/status.json')); print('version', d['version'], 'models', len(d.get('models', []))); sys.exit(0 if d.get('version') else 1)"
+          python3 - "$RUNNER_TEMP/status.json" <<'PY'
+          import json, sys
+          status = json.load(open(sys.argv[1]))
+          print("version", status["version"], "models", len(status.get("models", [])))
+          print("example available:", status.get("example_available"))
+          assert status.get("version"), "the app reported no version"
+          # The interface offers a bundled example, so the app must carry one;
+          # this is false when examples/ did not make it into the bundle.
+          assert status.get("example_available"), "the bundled example is missing from the app"
+          PY
 
       - name: Keep the log when the check fails
         if: failure()
