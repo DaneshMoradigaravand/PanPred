@@ -21,7 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        python: ["3.10", "3.12"]
+        # 3.13 too: the models that ship are pickled scikit-learn pipelines and
+        # the whole supported range has to be able to read them.
+        python: ["3.10", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
 

@@ -1,0 +1,177 @@
+{
+  "trained_on": {
+    "collection": "Moradigaravand et al., PLoS Comput Biol 2018;14(12):e1006258",
+    "isolates": 1936,
+    "gene_clusters": 17198,
+    "input_model": "G",
+    "source_files": [
+      "test_data/Metadata.csv",
+      "test_data/AccessoryGene.csv"
+    ]
+  },
+  "selection": {
+    "candidates": [
+      "gb",
+      "rf",
+      "lr",
+      "dl"
+    ],
+    "chosen_by": "held-out ROC AUC on a stratified 30% split",
+    "minimum_balanced_accuracy": 0.6,
+    "built_with": "scikit-learn 1.7.2",
+    "why_that_version": "Pickled scikit-learn pipelines do not load across scikit-learn versions, not even minor ones: 1.9 and 1.10 both fail to read what 1.7 wrote. 1.7 is the newest line that still supports Python 3.9 to 3.13, so the package pins >=1.7,<1.8."
+  },
+  "models": [
+    {
+      "drug": "AMC",
+      "file": "AMC_gb_G.panpred",
+      "model": "gb",
+      "n_train": 1176,
+      "n_test": 504,
+      "accuracy": 0.7718,
+      "balanced_accuracy": 0.7084,
+      "roc_auc": 0.8122,
+      "calibration_error": 0.0524,
+      "resistant_recall": 0.5455,
+      "resistant_precision": 0.6512
+    },
+    {
+      "drug": "AMP",
+      "file": "AMP_gb_G.panpred",
+      "model": "gb",
+      "n_train": 588,
+      "n_test": 253,
+      "accuracy": 0.8696,
+      "balanced_accuracy": 0.7939,
+      "roc_auc": 0.906,
+      "calibration_error": 0.0691,
+      "resistant_recall": 0.9471,
+      "resistant_precision": 0.8861
+    },
+    {
+      "drug": "AMX",
+      "file": "AMX_gb_G.panpred",
+      "model": "gb",
+      "n_train": 765,
+      "n_test": 329,
+      "accuracy": 0.8663,
+      "balanced_accuracy": 0.8628,
+      "roc_auc": 0.9156,
+      "calibration_error": 0.0522,
+      "resistant_recall": 0.8794,
+      "resistant_precision": 0.8974
+    },
+    {
+      "drug": "CET",
+      "file": "CET_gb_G.panpred",
+      "model": "gb",
+      "n_train": 588,
+      "n_test": 253,
+      "accuracy": 0.9012,
+      "balanced_accuracy": 0.8862,
+      "roc_auc": 0.9247,
+      "calibration_error": 0.0554,
+      "resistant_recall": 0.8058,
+      "resistant_precision": 0.9432
+    },
+    {
+      "drug": "CIP",
+      "file": "CIP_gb_G.panpred",
+      "model": "gb",
+      "n_train": 1354,
+      "n_test": 581,
+      "accuracy": 0.9346,
+      "balanced_accuracy": 0.8749,
+      "roc_auc": 0.9631,
+      "calibration_error": 0.0265,
+      "resistant_recall": 0.7674,
+      "resistant_precision": 0.9252
+    },
+    {
+      "drug": "CTX",
+      "file": "CTX_gb_G.panpred",
+      "model": "gb",
+      "n_train": 1301,
+      "n_test": 558,
+      "accuracy": 0.9516,
+      "balanced_accuracy": 0.8987,
+      "roc_auc": 0.9583,
+      "calibration_error": 0.0222,
+      "resistant_recall": 0.8087,
+      "resistant_precision": 0.949
+    },
+    {
+      "drug": "CTZ",
+      "file": "CTZ_gb_G.panpred",
+      "model": "gb",
+      "n_train": 1354,
+      "n_test": 581,
+      "accuracy": 0.9484,
+      "balanced_accuracy": 0.8703,
+      "roc_auc": 0.9683,
+      "calibration_error": 0.037,
+      "resistant_recall": 0.7625,
+      "resistant_precision": 0.8472
+    },
+    {
+      "drug": "CXM",
+      "file": "CXM_gb_G.panpred",
+      "model": "gb",
+      "n_train": 1354,
+      "n_test": 581,
+      "accuracy": 0.9088,
+      "balanced_accuracy": 0.8524,
+      "roc_auc": 0.9054,
+      "calibration_error": 0.0406,
+      "resistant_recall": 0.7308,
+      "resistant_precision": 0.912
+    },
+    {
+      "drug": "GEN",
+      "file": "GEN_gb_G.panpred",
+      "model": "gb",
+      "n_train": 1354,
+      "n_test": 581,
+      "accuracy": 0.969,
+      "balanced_accuracy": 0.9136,
+      "roc_auc": 0.958,
+      "calibration_error": 0.0324,
+      "resistant_recall": 0.8353,
+      "resistant_precision": 0.9467
+    },
+    {
+      "drug": "TBM",
+      "file": "TBM_gb_G.panpred",
+      "model": "gb",
+      "n_train": 588,
+      "n_test": 253,
+      "accuracy": 0.9051,
+      "balanced_accuracy": 0.8695,
+      "roc_auc": 0.9318,
+      "calibration_error": 0.0332,
+      "resistant_recall": 0.7838,
+      "resistant_precision": 0.8788
+    },
+    {
+      "drug": "TMP",
+      "file": "TMP_gb_G.panpred",
+      "model": "gb",
+      "n_train": 588,
+      "n_test": 253,
+      "accuracy": 0.917,
+      "balanced_accuracy": 0.9131,
+      "roc_auc": 0.9458,
+      "calibration_error": 0.035,
+      "resistant_recall": 0.8879,
+      "resistant_precision": 0.9135
+    }
+  ],
+  "excluded": [
+    {
+      "drug": "TZP",
+      "reason": "Never predicted resistance on held-out data (0 of 30 resistant isolates), so the model carries no usable signal at its operating point.",
+      "balanced_accuracy": 0.5,
+      "roc_auc": 0.7114
+    }
+  ]
+}

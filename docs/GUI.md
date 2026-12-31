@@ -26,7 +26,7 @@ the quarantine flag, then open it, drag PanPred to Applications and launch it.
 Python and the libraries are inside the bundle.
 
 ```bash
-xattr -cr ~/Downloads/PanPred-1.0.0.dmg
+xattr -cr ~/Downloads/PanPred-1.1.0.dmg
 ```
 
 macOS marks everything downloaded from a browser, and because this build is
@@ -126,7 +126,15 @@ algorithm, the predictor set and the held-out accuracy recorded when that model
 was trained. Everything is selected by default; **select none** / **select all**
 toggles them all.
 
-If the list is empty, no models were found. Train one:
+PanPred ships with 11 models, one per antibiotic, trained on the collection from
+the paper, so this list is never empty on a fresh install and nothing has to be
+trained before the first prediction. What each of them scores, and why
+piperacillin/tazobactam has no model, is in
+[the models' own page](../panpred/pretrained/README.md).
+
+A model you train takes precedence over the ones that came with PanPred: the
+app looks in `./models`, then in your per-user data directory, and only then at
+the packaged set. To train your own:
 
 ```bash
 panpred train --metadata test_data/Metadata.csv --genes test_data/AccessoryGene.csv \
@@ -272,8 +280,10 @@ works with the network disconnected.
 
 ## Troubleshooting
 
-**"No trained models found."** Train one, or start the app with `--model-dir`.
-See [step 2](#step-2--antibiotics).
+**"No trained models found."** PanPred ships with models, so this means the
+install is incomplete — a source checkout without `panpred/pretrained`, for
+instance. Reinstall, or point the app at a directory of your own with
+`--model-dir`. See [step 2](#step-2--antibiotics).
 
 **"Predicting from an assembly needs a reference panel."** Upload one in step 4,
 or switch step 1 to a gene presence/absence table.

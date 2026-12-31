@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from panpred import DRUG_NAMES, __version__, workflow
 from panpred import qc as qc_module
 from panpred.annotate import catalogue_size
-from panpred.bundle import ModelBundle, default_model_dir, discover_models
+from panpred.bundle import ModelBundle, default_model_dir, discover_models, summarise
 from panpred.errors import PanPredError
 from panpred.genecalling import parse_fasta
 
@@ -76,24 +76,23 @@ def create_app(
             bundles.append(state["cache"][key])
         return bundles
 
-    def load_all() -> list[tuple[Path, ModelBundle]]:
+    def describe_all() -> list[dict]:
+        """Describe every model without unpickling pipelines (see summarise)."""
         out = []
         for path in discover_models(state["model_dir"]):
             try:
-                out.append((path, ModelBundle.load(path)))
-            except PanPredError:
+                summary = dict(summarise(path))
+            except (PanPredError, OSError):
                 continue
+            summary["file"] = path.name
+            out.append(summary)
         return out
 
     # ------------------------------------------------------------- endpoints
     @app.get("/api/status")
     def status() -> dict:
         """Everything the front end needs to render itself."""
-        models = []
-        for path, bundle in load_all():
-            summary = bundle.summary()
-            summary["file"] = path.name
-            models.append(summary)
+        models = describe_all()
         panel_path = state["panel"]
         return {
             "version": __version__,

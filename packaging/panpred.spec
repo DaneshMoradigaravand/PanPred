@@ -25,6 +25,11 @@ datas = [
     (str(PACKAGE / "resources"), "panpred/resources"),
 ]
 
+# The pretrained models, so the application predicts the moment it opens.
+PRETRAINED = PACKAGE / "pretrained"
+if PRETRAINED.is_dir():
+    datas.append((str(PRETRAINED), "panpred/pretrained"))
+
 # The interface offers a bundled example, so the example has to be bundled:
 # without this the app ships with that option greyed out.
 EXAMPLES = ROOT / "examples"

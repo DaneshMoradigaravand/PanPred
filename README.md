@@ -60,6 +60,9 @@ compounds, and population structure alone reached 0.90.
 
 PanPred is that method, packaged so it can be used on a genome of your own:
 
+- **Comes trained.** 11 models ship with it, one per antibiotic, built on the
+  collection from the paper. Install it and predict; there is nothing to train
+  and nothing to download. [What they score →](panpred/pretrained/README.md)
 - **Predicts 12 antibiotics** across cephalosporins, penicillins,
   aminoglycosides, trimethoprim and ciprofloxacin.
 - **Takes an assembly FASTA.** Gene clusters are called by exact k-mer
@@ -87,7 +90,7 @@ clear the quarantine flag macOS puts on anything downloaded, then open it and
 drag PanPred to Applications. No Python required.
 
 ```bash
-xattr -cr ~/Downloads/PanPred-1.0.0.dmg
+xattr -cr ~/Downloads/PanPred-1.1.0.dmg
 ```
 
 > Without that step an unsigned build is blocked by Gatekeeper, usually with

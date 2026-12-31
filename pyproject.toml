@@ -34,7 +34,15 @@ classifiers = [
 dependencies = [
     "numpy>=1.23",
     "pandas>=1.5",
-    "scikit-learn>=1.2",
+    # Pinned to one minor line on purpose. The models in panpred/pretrained are
+    # pickled scikit-learn pipelines, and those do not load across scikit-learn
+    # versions: 1.9 cannot read what 1.7 wrote, and 1.10 removed the module the
+    # pickles name. Tested: 1.7 writes, 1.7 reads; 1.9 and 1.10 both fail.
+    # 1.7 is the newest line that still supports Python 3.9 to 3.13, so it is
+    # what the shipped models are built on and what the package asks for.
+    # `panpred train` writes models for whatever version you have, so lifting
+    # this pin is a matter of training your own.
+    "scikit-learn>=1.7,<1.8",
     "scipy>=1.9",
     "joblib>=1.2",
 ]
@@ -93,6 +101,9 @@ panpred = [
     "resources/*.icns",
     "resources/*.ico",
     "server/static/*",
+    "pretrained/*.panpred",
+    "pretrained/*.md",
+    "pretrained/*.json",
 ]
 
 [tool.pytest.ini_options]
