@@ -34,7 +34,12 @@ classifiers = [
 dependencies = [
     "numpy>=1.23",
     "pandas>=1.5",
-    "scikit-learn>=1.2",
+    # Upper bound on purpose: the models in panpred/pretrained are pickled
+    # scikit-learn pipelines and those do not load across versions (1.10 moved
+    # the loss module and changed the tree constructor). 1.7 is the newest line
+    # that still supports Python 3.9-3.13, so that is what they are built on.
+    # Train your own with `panpred train` if you need a newer scikit-learn.
+    "scikit-learn>=1.7,<1.10",
     "scipy>=1.9",
     "joblib>=1.2",
 ]

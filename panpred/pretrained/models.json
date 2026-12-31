@@ -17,7 +17,9 @@
       "dl"
     ],
     "chosen_by": "held-out ROC AUC on a stratified 30% split",
-    "minimum_balanced_accuracy": 0.6
+    "minimum_balanced_accuracy": 0.6,
+    "built_with": "scikit-learn 1.7.2",
+    "why_that_version": "A model is a pickled scikit-learn pipeline, and those do not move between scikit-learn versions. 1.7 is the newest line that still supports Python 3.9 to 3.13, so models built on it load for the widest set of installs."
   },
   "models": [
     {
@@ -26,12 +28,12 @@
       "model": "gb",
       "n_train": 1176,
       "n_test": 504,
-      "accuracy": 0.7738,
-      "balanced_accuracy": 0.7099,
-      "roc_auc": 0.8123,
-      "calibration_error": 0.0526,
+      "accuracy": 0.7718,
+      "balanced_accuracy": 0.7084,
+      "roc_auc": 0.8122,
+      "calibration_error": 0.0524,
       "resistant_recall": 0.5455,
-      "resistant_precision": 0.6562
+      "resistant_precision": 0.6512
     },
     {
       "drug": "AMP",
@@ -54,8 +56,8 @@
       "n_test": 329,
       "accuracy": 0.8663,
       "balanced_accuracy": 0.8628,
-      "roc_auc": 0.9145,
-      "calibration_error": 0.0475,
+      "roc_auc": 0.9156,
+      "calibration_error": 0.0522,
       "resistant_recall": 0.8794,
       "resistant_precision": 0.8974
     },
@@ -67,8 +69,8 @@
       "n_test": 253,
       "accuracy": 0.9012,
       "balanced_accuracy": 0.8862,
-      "roc_auc": 0.9257,
-      "calibration_error": 0.0515,
+      "roc_auc": 0.9247,
+      "calibration_error": 0.0554,
       "resistant_recall": 0.8058,
       "resistant_precision": 0.9432
     },
@@ -81,7 +83,7 @@
       "accuracy": 0.9346,
       "balanced_accuracy": 0.8749,
       "roc_auc": 0.9631,
-      "calibration_error": 0.0235,
+      "calibration_error": 0.0265,
       "resistant_recall": 0.7674,
       "resistant_precision": 0.9252
     },
@@ -91,12 +93,12 @@
       "model": "gb",
       "n_train": 1301,
       "n_test": 558,
-      "accuracy": 0.9498,
-      "balanced_accuracy": 0.8976,
-      "roc_auc": 0.9584,
-      "calibration_error": 0.0223,
+      "accuracy": 0.9516,
+      "balanced_accuracy": 0.8987,
+      "roc_auc": 0.9583,
+      "calibration_error": 0.0222,
       "resistant_recall": 0.8087,
-      "resistant_precision": 0.9394
+      "resistant_precision": 0.949
     },
     {
       "drug": "CTZ",
@@ -106,8 +108,8 @@
       "n_test": 581,
       "accuracy": 0.9484,
       "balanced_accuracy": 0.8703,
-      "roc_auc": 0.9686,
-      "calibration_error": 0.0332,
+      "roc_auc": 0.9683,
+      "calibration_error": 0.037,
       "resistant_recall": 0.7625,
       "resistant_precision": 0.8472
     },
@@ -119,7 +121,7 @@
       "n_test": 581,
       "accuracy": 0.9088,
       "balanced_accuracy": 0.8524,
-      "roc_auc": 0.9059,
+      "roc_auc": 0.9054,
       "calibration_error": 0.0406,
       "resistant_recall": 0.7308,
       "resistant_precision": 0.912
@@ -132,8 +134,8 @@
       "n_test": 581,
       "accuracy": 0.969,
       "balanced_accuracy": 0.9136,
-      "roc_auc": 0.9579,
-      "calibration_error": 0.032,
+      "roc_auc": 0.958,
+      "calibration_error": 0.0324,
       "resistant_recall": 0.8353,
       "resistant_precision": 0.9467
     },
@@ -143,12 +145,12 @@
       "model": "gb",
       "n_train": 588,
       "n_test": 253,
-      "accuracy": 0.9012,
-      "balanced_accuracy": 0.8668,
-      "roc_auc": 0.9327,
-      "calibration_error": 0.0323,
+      "accuracy": 0.9051,
+      "balanced_accuracy": 0.8695,
+      "roc_auc": 0.9318,
+      "calibration_error": 0.0332,
       "resistant_recall": 0.7838,
-      "resistant_precision": 0.8657
+      "resistant_precision": 0.8788
     },
     {
       "drug": "TMP",
@@ -158,8 +160,8 @@
       "n_test": 253,
       "accuracy": 0.917,
       "balanced_accuracy": 0.9131,
-      "roc_auc": 0.9459,
-      "calibration_error": 0.0363,
+      "roc_auc": 0.9458,
+      "calibration_error": 0.035,
       "resistant_recall": 0.8879,
       "resistant_precision": 0.9135
     }

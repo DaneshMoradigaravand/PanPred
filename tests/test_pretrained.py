@@ -142,3 +142,42 @@ def test_a_bundle_without_a_summary_still_describes_itself(tmp_path):
     summary = summarise(saved)
     assert summary["drug"]
     assert summary_path(saved).is_file(), "the summary should be written on first use"
+
+
+def test_a_model_from_another_sklearn_is_refused_in_plain_words(tmp_path):
+    """The unpickler's own error names a Cython constructor, which helps nobody.
+
+    scikit-learn pipelines do not load across versions, so a user who installs
+    a newer scikit-learn has to be told that, and what to do instead.
+    """
+    import shutil
+
+    from panpred.bundle import ModelBundle, summary_path
+    from panpred.errors import ModelError
+
+    broken = tmp_path / SHIPPED[0].name
+    shutil.copyfile(SHIPPED[0], broken)
+    # Keep a summary beside it, claiming a version this environment does not
+    # have, and corrupt the bundle so loading it fails the way a version
+    # mismatch fails.
+    summary = json.loads((summary_path(SHIPPED[0])).read_text(encoding="utf-8"))
+    summary["sklearn_version"] = "99.0.0"
+    summary_path(broken).write_text(json.dumps(summary), encoding="utf-8")
+    broken.write_bytes(b"not a pickle")
+
+    with pytest.raises(ModelError) as caught:
+        ModelBundle.load(broken)
+    message = str(caught.value)
+    assert "99.0.0" in message
+    assert "panpred train" in message
+
+
+def test_the_shipped_models_record_what_built_them():
+    from panpred.bundle import summarise
+
+    manifest_version = MANIFEST["selection"]["built_with"]
+    for path in SHIPPED:
+        recorded = summarise(path)["sklearn_version"]
+        assert recorded in manifest_version, (
+            f"{path.name} says scikit-learn {recorded}, the manifest says {manifest_version}"
+        )

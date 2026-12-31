@@ -123,8 +123,21 @@ class ModelBundle:
             raise ModelError(f"Model file not found: {source}")
         try:
             payload = joblib.load(source)
-        except Exception as exc:  # pragma: no cover - corrupt file
-            raise ModelError(f"{source.name} could not be read as a PanPred model: {exc}") from exc
+        except Exception as exc:
+            # A model is a pickled scikit-learn pipeline, and those do not move
+            # between scikit-learn versions: the error from deep inside the
+            # unpickler says nothing a user could act on, so say it here.
+            built_with = _recorded_sklearn_version(source)
+            detail = f"{source.name} could not be read as a PanPred model: {exc}"
+            if built_with and built_with.split(".")[:2] != sklearn.__version__.split(".")[:2]:
+                detail = (
+                    f"{source.name} was built with scikit-learn {built_with} and this "
+                    f"environment has {sklearn.__version__}. Trained models are pickled "
+                    "scikit-learn pipelines, which do not transfer between versions. "
+                    f"Install scikit-learn {built_with}, or train your own model with "
+                    "'panpred train', which writes one for the version you have."
+                )
+            raise ModelError(detail) from exc
         if not isinstance(payload, dict) or "pipeline" not in payload:
             raise ModelError(f"{source.name} is not a PanPred model bundle.")
         fmt = int(payload.get("format", 0))
@@ -197,6 +210,21 @@ class ModelBundle:
         frame["calibration"] = self.metrics.get("calibration", "unknown")
         frame["input_model"] = self.space.input_model
         return frame, report
+
+
+def _recorded_sklearn_version(bundle_path: Path) -> str | None:
+    """The scikit-learn a bundle was built with, from its summary file.
+
+    Read from the JSON beside the bundle, because the bundle itself is what we
+    have just failed to open.
+    """
+    sidecar = summary_path(bundle_path)
+    if not sidecar.is_file():
+        return None
+    try:
+        return json.loads(sidecar.read_text(encoding="utf-8")).get("sklearn_version")
+    except (OSError, ValueError):
+        return None
 
 
 def summary_path(bundle_path: str | os.PathLike[str]) -> Path:

@@ -10,12 +10,12 @@
   "uses_year": false,
   "n_train": 1354,
   "n_test": 581,
-  "created": "2026-12-31T16:42:07+00:00",
-  "panpred_version": "1.0.0",
-  "sklearn_version": "1.10.0",
+  "created": "2026-12-31T20:54:11+00:00",
+  "panpred_version": "1.1.0",
+  "sklearn_version": "1.7.2",
   "accuracy": 0.9483648881239243,
   "balanced_accuracy": 0.8702719560878243,
-  "roc_auc": 0.9686127744510978,
-  "notes": "Trained on the 1,936-isolate E. coli collection of Moradigaravand et al. (PLoS Comput Biol 2018). Selected as the best of gradient boosting, random forest, logistic regression and a dense network by held-out ROC AUC.",
+  "roc_auc": 0.9682634730538922,
+  "notes": "Trained on the 1,936-isolate E. coli collection of Moradigaravand et al. (PLoS Comput Biol 2018). Best of gradient boosting, random forest, logistic regression and a dense network by held-out ROC AUC. Built on scikit-learn 1.7.2 so that it loads on older installs too.",
   "file": "CTZ_gb_G.panpred"
 }
