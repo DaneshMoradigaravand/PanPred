@@ -1,0 +1,724 @@
+"""The ``panpred`` command line interface.
+
+Subcommands
+-----------
+``preprocess``  turn Roary output into training tables
+``train``       fit a model and save it as a reusable bundle
+``predict``     predict resistance for new genomes, from FASTA or a feature table
+``explain``     which genes drive a model, with annotation and lineage context
+``qc``          run the assembly quality checks on their own
+``info``        describe saved models
+``gui``         start the graphical interface
+
+Every subcommand accepts ``--json`` so it can be driven from a script, and the
+old ``PanPred.py predict_GB``-style invocations are still recognised.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from panpred import DRUG_NAMES, __version__
+from panpred.errors import PanPredError
+
+EPILOG = """\
+examples:
+  # one-off prediction from an assembly, using a model that ships with PanPred
+  panpred predict --fasta isolate.fasta --panel pan_genome_reference.fa --model-file models/CIP_gb_G.panpred
+
+  # train your own model for ciprofloxacin from the bundled data
+  panpred train --metadata test_data/Metadata.csv --genes test_data/AccessoryGene.csv \\
+      --drug CIP --input-model G --model gb --output models/
+
+  # which genes is that model using, and are they lineage markers?
+  panpred explain --model-file models/CIP_gb_G.panpred --metadata test_data/Metadata.csv \\
+      --genes test_data/AccessoryGene.csv --structure test_data/PopulationStructure.csv --top 25
+
+  # start the point-and-click interface
+  panpred gui
+"""
+
+
+# --------------------------------------------------------------------- utils
+def _print(payload: Any, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(payload, indent=2, default=str))
+
+
+def _human(line: str = "", as_json: bool = False) -> None:
+    if not as_json:
+        print(line)
+
+
+def _add_common(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--json", action="store_true", help="print machine-readable JSON only")
+    parser.add_argument(
+        "-q", "--quiet", action="store_true", help="suppress progress messages"
+    )
+
+
+def _format_metrics(metrics: dict) -> str:
+    lines = []
+    accuracy = metrics.get("accuracy")
+    if accuracy is not None:
+        lines.append(f"  accuracy            {accuracy:.3f}")
+    balanced = metrics.get("balanced_accuracy")
+    if balanced is not None:
+        lines.append(f"  balanced accuracy   {balanced:.3f}")
+    auc = metrics.get("roc_auc")
+    if auc is not None:
+        lines.append(f"  ROC AUC             {auc:.3f}")
+    ece = metrics.get("calibration_error")
+    if ece is not None:
+        lines.append(f"  calibration error   {ece:.3f} (0 is perfect)")
+    oob = metrics.get("oob_accuracy")
+    if oob is not None:
+        lines.append(f"  out-of-bag accuracy {oob:.3f}")
+    matrix = metrics.get("confusion_matrix")
+    if matrix:
+        lines.append(
+            "  confusion matrix    TN={TN} FP={FP} FN={FN} TP={TP}".format(**matrix)
+        )
+    for label in ("susceptible", "resistant"):
+        block = metrics.get(label)
+        if block:
+            lines.append(
+                f"  {label:<12} precision {block['precision']:.3f}  "
+                f"recall {block['recall']:.3f}  f1 {block['f1']:.3f}  n={block['support']}"
+            )
+    cv = metrics.get("cross_validation")
+    if cv:
+        lines.append(
+            f"  {cv['folds']}-fold CV accuracy  {cv['accuracy_mean']:.3f} "
+            f"+/- {cv['accuracy_std']:.3f}"
+        )
+    return "\n".join(lines)
+
+
+# ----------------------------------------------------------------- subcommands
+def cmd_preprocess(args: argparse.Namespace) -> int:
+    from panpred import preprocess
+
+    if args.action == "create":
+        result = preprocess.prepare_input(
+            metadata=args.metadata,
+            drug=args.drug,
+            input_model=args.input_model,
+            genes=args.genes,
+            structure=args.structure,
+            output=args.output,
+        )
+    elif args.action == "encode":
+        result = preprocess.label_encode_file(args.structure, args.output)
+    else:
+        result = preprocess.dedup_roary(
+            rtab=args.rtab,
+            gene_presence_absence=args.gene_presence_absence,
+            output=args.output,
+        )
+
+    payload = {
+        "output": str(result.output),
+        "rows": result.rows,
+        "columns": result.columns,
+        "notes": result.notes,
+    }
+    _print(payload, args.json)
+    if not args.json:
+        for note in result.notes:
+            print(note)
+        print(f"Wrote {result.output} ({result.rows} rows x {result.columns} columns)")
+    return 0
+
+
+def cmd_train(args: argparse.Namespace) -> int:
+    from panpred import workflow
+
+    outcome = workflow.train_model(
+        metadata=args.metadata,
+        drug=args.drug,
+        input_model=args.input_model,
+        model=args.model,
+        genes=args.genes,
+        structure=args.structure,
+        curated=args.curated,
+        test_size=args.test_size,
+        cross_validate=args.cross_validate,
+        calibrate=args.calibrate,
+        output=args.output,
+        notes=args.note or "",
+        explain=args.explain,
+        importance_method=args.importance,
+        top_features=args.top,
+        roary_csv=args.annotation,
+        penalty_c=args.penalty,
+        n_estimators=args.n_estimators,
+        max_features=args.max_features,
+        learning_rate=args.learning_rate,
+        first_layer=args.first_layer,
+        inter_layer=args.inter_layer,
+        layers=args.layers,
+        dropout=args.dropout,
+    )
+
+    payload: dict[str, Any] = {
+        "model": outcome.bundle.summary(),
+        "metrics": outcome.metrics,
+        "bundle": str(outcome.bundle_path) if outcome.bundle_path else None,
+        "notes": outcome.notes,
+    }
+    if outcome.report:
+        payload["explanation"] = outcome.report
+    _print(payload, args.json)
+
+    if not args.json:
+        for note in outcome.notes:
+            print(note)
+        print()
+        print(f"{outcome.bundle.model} model for {outcome.bundle.drug} "
+              f"({outcome.bundle.drug_name}), predictors: {outcome.bundle.space.input_model}")
+        print(_format_metrics(outcome.metrics))
+        if outcome.bundle_path:
+            print(f"\nSaved model to {outcome.bundle_path}")
+        if outcome.report:
+            print()
+            _print_explanation(outcome.report)
+    return 0
+
+
+def cmd_predict(args: argparse.Namespace) -> int:
+    from panpred import workflow
+    from panpred.bundle import ModelBundle, default_model_dir, discover_models
+
+    paths = list(args.model_file or [])
+    if not paths:
+        directory = args.model_dir or default_model_dir()
+        paths = [str(p) for p in discover_models(directory)]
+        if not paths:
+            raise PanPredError(
+                f"No model files found in {directory}. Train one with 'panpred train', "
+                "or point at a bundle with --model-file."
+            )
+    if args.drug:
+        wanted = {d.strip().upper() for d in args.drug.split(",")}
+        bundles = [b for b in (ModelBundle.load(p) for p in paths) if b.drug.upper() in wanted]
+        if not bundles:
+            raise PanPredError(
+                f"None of the models cover {', '.join(sorted(wanted))}."
+            )
+    else:
+        bundles = [ModelBundle.load(p) for p in paths]
+
+    outcome = workflow.predict(
+        bundles=bundles,
+        features=args.features,
+        fasta=args.fasta,
+        panel=args.panel,
+        structure=args.structure,
+        year=args.year,
+        k=args.kmer,
+        threshold=args.threshold,
+        qc_mode=args.qc,
+        force=args.force,
+        explain_samples_flag=args.explain,
+        roary_csv=args.annotation,
+    )
+
+    if args.output:
+        target = Path(args.output)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        outcome.table.to_csv(target, index=False)
+
+    payload = {
+        "predictions": outcome.table.to_dict(orient="records"),
+        "feature_reports": outcome.reports,
+        "assemblies": outcome.assemblies,
+        "qc": outcome.qc,
+        "skipped": outcome.skipped,
+        "notes": outcome.notes,
+    }
+    if outcome.explanations:
+        payload["sample_explanations"] = outcome.explanations
+    _print(payload, args.json)
+
+    if not args.json:
+        for note in outcome.notes:
+            print(note)
+        if outcome.skipped:
+            print("\nSkipped by QC:")
+            for name, why in outcome.skipped.items():
+                print(f"  {name}: {why}")
+        print()
+        print(_format_predictions(outcome.table))
+        if outcome.explanations:
+            print("\nInfluential genes found in each genome:")
+            for sample, entries in outcome.explanations.items():
+                print(f"  {sample}:")
+                for entry in entries[:10]:
+                    flag = " [canonical AMR]" if entry.get("canonical_resistance_gene") else ""
+                    product = f" - {entry['product']}" if entry.get("product") else ""
+                    print(f"    {entry['gene']}{flag}{product}")
+        if args.output:
+            print(f"\nWrote {args.output}")
+    return 0
+
+
+def _format_predictions(table) -> str:
+    columns = [c for c in (
+        "sample",
+        "antibiotic",
+        "prediction",
+        "probability_resistant",
+        "probability_low",
+        "probability_high",
+        "confidence",
+        "feature_coverage",
+    ) if c in table.columns]
+    return table[columns].to_string(index=False)
+
+
+def cmd_explain(args: argparse.Namespace) -> int:
+    from panpred import workflow
+    from panpred.bundle import ModelBundle
+
+    bundle = ModelBundle.load(args.model_file)
+    report = workflow.explain_model(
+        bundle=bundle,
+        metadata=args.metadata,
+        genes=args.genes,
+        structure=args.structure,
+        curated=args.curated,
+        top=args.top,
+        importance_method=args.importance,
+        roary_csv=args.annotation,
+        lineage_cutoff=args.lineage_cutoff,
+    )
+    if args.output:
+        Path(args.output).write_text(json.dumps(report, indent=2, default=str))
+    _print(report, args.json)
+    if not args.json:
+        _print_explanation(report)
+        if args.output:
+            print(f"\nWrote {args.output}")
+    return 0
+
+
+def _print_explanation(report: dict) -> None:
+    print(f"Predictive features for {report.get('drug', '?')} "
+          f"({DRUG_NAMES.get(str(report.get('drug', '')).upper(), '')})")
+    print(f"Importance method: {report.get('importance_method')}")
+    summary = report.get("summary", {})
+    if summary:
+        print(
+            f"  {summary.get('top_features', 0)} features shown, "
+            f"{summary.get('canonical_resistance_genes', 0)} are canonical resistance genes, "
+            f"{summary.get('lineage_markers', 0)} look like lineage markers, "
+            f"{summary.get('linkage_groups', 0)} linkage groups."
+        )
+    print()
+    header = f"{'rank':>4}  {'gene':<22} {'import.':>8}  {'R/S prev.':>12}  {'lnk':>3}  flags"
+    print(header)
+    print("-" * len(header))
+    for entry in report.get("features", []):
+        prevalence = ""
+        if "prevalence_resistant" in entry:
+            prevalence = f"{entry['prevalence_resistant']:.2f}/{entry.get('prevalence_susceptible', 0):.2f}"
+        flags = []
+        if entry.get("canonical_resistance_gene"):
+            flags.append("AMR")
+        if entry.get("lineage_marker"):
+            flags.append(f"lineage:{entry.get('top_lineage', '?')}")
+        if entry.get("direction"):
+            flags.append(entry["direction"].replace("towards ", "->"))
+        if entry.get("family"):
+            flags.append(entry["family"])
+        print(
+            f"{entry.get('rank', 0):>4}  {str(entry['feature'])[:22]:<22} "
+            f"{entry.get('importance', 0):>8.4f}  {prevalence:>12}  "
+            f"{entry.get('linkage_group', 0):>3}  {', '.join(flags)}"
+        )
+    groups = report.get("linkage", {}).get("groups", {})
+    if groups:
+        print("\nLinkage groups (presence/absence correlated above "
+              f"{report['linkage']['threshold']}):")
+        for number, members in sorted(groups.items(), key=lambda kv: int(kv[0])):
+            print(f"  group {number}: {', '.join(members[:12])}"
+                  + (" ..." if len(members) > 12 else ""))
+    lineage = report.get("lineage_resistance", [])
+    if lineage:
+        print("\nResistance rate by lineage (largest first):")
+        for row in lineage[:10]:
+            print(
+                f"  lineage {row['lineage']:<10} n={row['n_isolates']:<5} "
+                f"resistant {row['resistance_rate']:.0%}"
+            )
+    for note in report.get("notes", []):
+        print(f"note: {note}")
+
+
+def cmd_qc(args: argparse.Namespace) -> int:
+    from panpred import qc as qc_module
+    from panpred.genecalling import parse_fasta
+
+    reports = []
+    for path in args.fasta:
+        records = parse_fasta(path)
+        reports.append(qc_module.check_assembly(records, sample=Path(path).name))
+
+    payload = {"status": qc_module.merge(reports).value, "reports": [r.to_dict() for r in reports]}
+    _print(payload, args.json)
+    if not args.json:
+        for report in reports:
+            print(f"\n{report.sample}  [{report.status.value.upper()}]")
+            for key, value in report.statistics.items():
+                print(f"  {key:<16} {value}")
+            for check in report.checks:
+                marker = {"pass": "ok  ", "warn": "WARN", "fail": "FAIL"}[check.status.value]
+                print(f"  {marker} {check.name:<20} {check.message}")
+    return 1 if qc_module.merge(reports).value == "fail" else 0
+
+
+def cmd_info(args: argparse.Namespace) -> int:
+    from panpred.annotate import catalogue_size
+    from panpred.bundle import ModelBundle, default_model_dir, discover_models
+    from panpred.explain import shap_available
+    from panpred.features import INPUT_MODELS, describe_input_model
+    from panpred.models import MODELS
+
+    paths = list(args.model_file or [])
+    if not paths:
+        paths = [str(p) for p in discover_models(args.model_dir or default_model_dir())]
+    bundles = [ModelBundle.load(p) for p in paths]
+
+    payload = {
+        "panpred_version": __version__,
+        "python": sys.version.split()[0],
+        "model_directory": str(args.model_dir or default_model_dir()),
+        "models": [b.summary() for b in bundles],
+        "available_algorithms": {k: v.label for k, v in MODELS.items()},
+        "input_models": {k: describe_input_model(k) for k in INPUT_MODELS},
+        "antibiotics": DRUG_NAMES,
+        "amr_catalogue_genes": catalogue_size(),
+        "shap_available": shap_available(),
+    }
+    _print(payload, args.json)
+    if not args.json:
+        print(f"PanPred {__version__} (Python {sys.version.split()[0]})")
+        print(f"AMR catalogue: {catalogue_size()} canonical resistance genes")
+        print(f"SHAP explanations: {'available' if shap_available() else 'not installed'}")
+        print(f"Model directory: {args.model_dir or default_model_dir()}")
+        if not bundles:
+            print("No trained models found. Train one with 'panpred train'.")
+        for bundle, path in zip(bundles, paths):
+            summary = bundle.summary()
+            print(
+                f"\n  {Path(path).name}\n"
+                f"    antibiotic   {summary['drug']} ({summary['drug_name']})\n"
+                f"    algorithm    {summary['model']}, predictors {summary['input_model']}\n"
+                f"    features     {summary['n_features']:,}\n"
+                f"    accuracy     {summary['accuracy']}\n"
+                f"    trained      {summary['created']} with PanPred {summary['panpred_version']}"
+            )
+        print("\nAlgorithms:")
+        for key, spec in MODELS.items():
+            print(f"  {key:<4} {spec.label} - {spec.description}")
+        print("\nPredictor sets:")
+        for key in INPUT_MODELS:
+            print(f"  {key:<4} {describe_input_model(key)}")
+    return 0
+
+
+def cmd_gui(args: argparse.Namespace) -> int:
+    from panpred.gui import launch
+
+    return launch(
+        host=args.host,
+        port=args.port,
+        open_browser=not args.no_browser,
+        model_dir=args.model_dir,
+        panel=args.panel,
+        native=not args.no_native,
+    )
+
+
+# --------------------------------------------------------------------- parser
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="panpred",
+        description=(
+            "Predict antibiotic resistance in Escherichia coli from pan-genome data "
+            "(Moradigaravand et al., PLoS Comput Biol 2018)."
+        ),
+        epilog=EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--version", action="version", version=f"PanPred {__version__}")
+    subparsers = parser.add_subparsers(dest="command", metavar="<command>")
+
+    # ---- preprocess
+    pre = subparsers.add_parser(
+        "preprocess",
+        help="turn Roary output into training tables",
+        description="Build the tables the models train on, from Roary output.",
+    )
+    pre.add_argument(
+        "action",
+        choices=("create", "encode", "dedup"),
+        help="create: join metadata/genes/structure into a training table; "
+        "encode: integer-encode a population structure table; "
+        "dedup: reduce a Roary Rtab to unique accessory gene patterns",
+    )
+    pre.add_argument("-m", "--metadata", help="isolate metadata CSV")
+    pre.add_argument("-g", "--genes", help="gene presence/absence table")
+    pre.add_argument("-s", "--structure", help="population structure table")
+    pre.add_argument("-r", "--rtab", help="Roary gene_presence_absence.Rtab")
+    pre.add_argument(
+        "-a",
+        "--gene-presence-absence",
+        help="Roary gene_presence_absence.csv (used by dedup to drop non-unique names)",
+    )
+    pre.add_argument("-d", "--drug", help="antibiotic code (e.g. CIP) or column number")
+    pre.add_argument(
+        "-i",
+        "--input-model",
+        default="G",
+        help="predictor set: G, GY, GS, GYS, S or SY (default: G)",
+    )
+    pre.add_argument("-o", "--output", help="output file (default: beside the input)")
+    _add_common(pre)
+    pre.set_defaults(func=cmd_preprocess)
+
+    # ---- train
+    train = subparsers.add_parser(
+        "train",
+        help="fit a model and save it for later prediction",
+        description="Fit one model for one antibiotic and save it as a .panpred bundle.",
+    )
+    train.add_argument("-m", "--metadata", help="isolate metadata CSV")
+    train.add_argument("-g", "--genes", help="gene presence/absence table")
+    train.add_argument("-s", "--structure", help="population structure table")
+    train.add_argument("-c", "--curated", help="a table already built by 'preprocess create'")
+    train.add_argument("-d", "--drug", default="CIP", help="antibiotic code (default: CIP)")
+    train.add_argument("-i", "--input-model", default="G", help="predictor set (default: G)")
+    train.add_argument(
+        "--model", default="gb", help="lr, rf, gb or dl (default: gb, the paper's best)"
+    )
+    train.add_argument(
+        "-r",
+        "--test-size",
+        type=float,
+        default=0.3,
+        dest="test_size",
+        help="held-out fraction (default: 0.3)",
+    )
+    train.add_argument(
+        "--cross-validate",
+        type=int,
+        default=0,
+        metavar="K",
+        help="also report K-fold cross-validated accuracy",
+    )
+    train.add_argument(
+        "--calibrate",
+        default="sigmoid",
+        choices=("sigmoid", "isotonic", "none"),
+        help="probability calibration method (default: sigmoid)",
+    )
+    train.add_argument("-o", "--output", help="output bundle path or directory")
+    train.add_argument("--note", help="free-text note stored in the bundle")
+    train.add_argument(
+        "--explain", action="store_true", help="also report the most predictive genes"
+    )
+    train.add_argument(
+        "--importance",
+        default="auto",
+        choices=("auto", "shap", "permutation", "builtin"),
+        help="how to rank features when --explain is given (default: auto)",
+    )
+    train.add_argument("--top", type=int, default=25, help="features to report (default: 25)")
+    train.add_argument(
+        "--annotation", help="Roary gene_presence_absence.csv, for gene product annotation"
+    )
+    train.add_argument("-p", "--penalty", type=float, help="logistic regression C (lr only)")
+    train.add_argument("--n-estimators", type=int, help="trees or boosting rounds (rf, gb)")
+    train.add_argument("--max-features", help="features per split (rf, gb)")
+    train.add_argument("--learning-rate", type=float, help="shrinkage (gb only)")
+    train.add_argument("--first-layer", type=int, help="first layer width (dl only)")
+    train.add_argument("--inter-layer", type=int, help="hidden layer width (dl only)")
+    train.add_argument("--layers", type=int, help="number of layers (dl only)")
+    train.add_argument("--dropout", type=float, help="dropout rate (dl only)")
+    _add_common(train)
+    train.set_defaults(func=cmd_train)
+
+    # ---- predict
+    predict = subparsers.add_parser(
+        "predict",
+        help="predict resistance for new genomes",
+        description="Predict S/R for one or more genomes with saved models.",
+    )
+    predict.add_argument(
+        "-f", "--fasta", nargs="+", help="assembly FASTA file(s), optionally gzipped"
+    )
+    predict.add_argument(
+        "--panel",
+        help="reference panel of gene cluster sequences (Roary's pan_genome_reference.fa), "
+        "required with --fasta",
+    )
+    predict.add_argument(
+        "--features", help="a ready-made gene presence/absence table instead of FASTA"
+    )
+    predict.add_argument("-s", "--structure", help="population structure table, if the model uses it")
+    predict.add_argument("--year", type=float, help="year of isolation, if the model uses it")
+    predict.add_argument(
+        "--model-file", nargs="+", help="one or more .panpred bundles to predict with"
+    )
+    predict.add_argument("--model-dir", help="directory of bundles (default: PanPred's model dir)")
+    predict.add_argument("-d", "--drug", help="restrict to these antibiotics, comma separated")
+    predict.add_argument(
+        "-k", "--kmer", type=int, default=31, help="k-mer length for gene calling (default: 31)"
+    )
+    predict.add_argument(
+        "-t",
+        "--threshold",
+        type=float,
+        default=0.8,
+        help="k-mer containment needed to call a gene present (default: 0.8)",
+    )
+    predict.add_argument(
+        "--qc",
+        default="normal",
+        choices=("normal", "strict", "off"),
+        help="quality control strictness (default: normal)",
+    )
+    predict.add_argument(
+        "--force", action="store_true", help="predict even for samples that fail QC"
+    )
+    predict.add_argument(
+        "--explain", action="store_true", help="list influential genes found in each genome"
+    )
+    predict.add_argument("--annotation", help="Roary gene_presence_absence.csv for annotation")
+    predict.add_argument("-o", "--output", help="write predictions to this CSV")
+    _add_common(predict)
+    predict.set_defaults(func=cmd_predict)
+
+    # ---- explain
+    explain = subparsers.add_parser(
+        "explain",
+        help="report the genes a model relies on",
+        description=(
+            "Rank the features a saved model relies on, annotate them, group linked "
+            "clusters and test each one for association with the population structure."
+        ),
+    )
+    explain.add_argument("--model-file", required=True, help=".panpred bundle to explain")
+    explain.add_argument("-m", "--metadata", help="the metadata used for training")
+    explain.add_argument("-g", "--genes", help="the gene table used for training")
+    explain.add_argument("-s", "--structure", help="population structure table, for lineages")
+    explain.add_argument("-c", "--curated", help="curated training table, instead of the above")
+    explain.add_argument("--top", type=int, default=25, help="features to report (default: 25)")
+    explain.add_argument(
+        "--importance",
+        default="auto",
+        choices=("auto", "shap", "permutation", "builtin"),
+        help="importance method (default: auto, prefers SHAP)",
+    )
+    explain.add_argument(
+        "--lineage-cutoff", help="population structure column to treat as the lineage"
+    )
+    explain.add_argument("--annotation", help="Roary gene_presence_absence.csv for gene products")
+    explain.add_argument("-o", "--output", help="write the full report as JSON")
+    _add_common(explain)
+    explain.set_defaults(func=cmd_explain)
+
+    # ---- qc
+    qc = subparsers.add_parser(
+        "qc",
+        help="check assemblies before predicting",
+        description="Run PanPred's assembly quality checks and report what they found.",
+    )
+    qc.add_argument("fasta", nargs="+", help="assembly FASTA file(s)")
+    _add_common(qc)
+    qc.set_defaults(func=cmd_qc)
+
+    # ---- info
+    info = subparsers.add_parser(
+        "info", help="describe saved models and this installation"
+    )
+    info.add_argument("--model-file", nargs="+", help="describe these bundles")
+    info.add_argument("--model-dir", help="describe every bundle in this directory")
+    _add_common(info)
+    info.set_defaults(func=cmd_info)
+
+    # ---- gui
+    gui = subparsers.add_parser(
+        "gui",
+        help="start the graphical interface",
+        description="Start PanPred's local web interface for uploading sequences.",
+    )
+    gui.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1)")
+    gui.add_argument("--port", type=int, default=8711, help="port (default: 8711)")
+    gui.add_argument("--model-dir", help="directory of .panpred bundles to offer")
+    gui.add_argument("--panel", help="default reference panel for FASTA input")
+    gui.add_argument("--no-browser", action="store_true", help="do not open a browser")
+    gui.add_argument(
+        "--no-native", action="store_true", help="always use the system browser, never a native window"
+    )
+    _add_common(gui)
+    gui.set_defaults(func=cmd_gui)
+
+    return parser
+
+
+#: PanPred 0.1 command names, mapped onto the new CLI.
+_LEGACY = {
+    "predict_LR": ("train", "--model", "lr"),
+    "predict_RF": ("train", "--model", "rf"),
+    "predict_GB": ("train", "--model", "gb"),
+    "predict_DL": ("train", "--model", "dl"),
+}
+
+
+def _translate_legacy(argv: list[str]) -> list[str]:
+    """Rewrite a PanPred 0.1 invocation, telling the user what changed."""
+    if not argv or argv[0] not in _LEGACY:
+        return argv
+    replacement = list(_LEGACY[argv[0]])
+    print(
+        f"note: '{argv[0]}' is the PanPred 0.1 spelling; it now means "
+        f"'panpred {' '.join(replacement)}'. See 'panpred --help'.",
+        file=sys.stderr,
+    )
+    rest = []
+    for token in argv[1:]:
+        rest.append({"-i": "-g", "-p": "--path-ignored"}.get(token, token))
+    return replacement + rest
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    argv = _translate_legacy(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        parser.print_help()
+        return 0
+    if getattr(args, "quiet", False):
+        os.environ["PANPRED_QUIET"] = "1"
+    try:
+        return int(args.func(args) or 0)
+    except PanPredError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:  # pragma: no cover
+        print("\ninterrupted", file=sys.stderr)
+        return 130
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

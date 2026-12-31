@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 660" width="1240" height="660"
+     font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+     role="img" aria-label="The PanPred workflow">
+  <title>The PanPred workflow</title>
+  <desc>
+    Training path: isolate metadata and Roary pan-genome output are preprocessed into a feature
+    matrix, a model is fitted and calibrated, and saved as a .panpred bundle. Prediction path:
+    an assembly FASTA passes quality control, gene clusters are called by k-mer containment
+    against a pan-genome reference, the bundle predicts resistance with an uncertainty interval,
+    and the result is explained with SHAP, gene annotation, linkage groups and lineage association.
+  </desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8"
+            orient="auto-start-reverse">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#64748b"/>
+    </marker>
+    <linearGradient id="head" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0d3b66"/>
+      <stop offset="1" stop-color="#1f6feb"/>
+    </linearGradient>
+    <style>
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .card-train { fill: #f1f5f9; stroke: #cbd5e1; stroke-width: 1.5; }
+      .card-accent { fill: #e8f0fe; stroke: #1f6feb; stroke-width: 1.8; }
+      .card-warn { fill: #fdf6e3; stroke: #d9a404; stroke-width: 1.8; }
+      .card-result { fill: #e7f4ee; stroke: #1a7f52; stroke-width: 1.8; }
+      .t { fill: #0f172a; font-size: 16px; font-weight: 600; }
+      .s { fill: #475569; font-size: 12.5px; }
+      .m { fill: #64748b; font-size: 12px; font-style: italic; }
+      .lane { fill: #94a3b8; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; }
+      .flow { stroke: #64748b; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .flow-dash { stroke: #94a3b8; stroke-width: 2; fill: none; stroke-dasharray: 6 5;
+                   marker-end: url(#arrow); }
+      .chip { fill: #0d3b66; font-size: 11.5px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1240" height="660" rx="18" fill="#ffffff"/>
+
+  <!-- header -->
+  <rect x="0" y="0" width="1240" height="62" rx="18" fill="url(#head)"/>
+  <rect x="0" y="40" width="1240" height="22" fill="#1f6feb"/>
+  <text x="32" y="39" fill="#ffffff" font-size="21" font-weight="700">PanPred</text>
+  <text x="130" y="39" fill="#cfe1ff" font-size="14.5">
+    antibiotic resistance prediction for E. coli from pan-genome data
+  </text>
+  <text x="1208" y="39" fill="#cfe1ff" font-size="13" text-anchor="end">PLoS Comput Biol 14(12): e1006258</text>
+
+  <!-- ====================== training lane ====================== -->
+  <text x="32" y="106" class="lane">TRAINING  (once, on a labelled collection)</text>
+
+  <g>
+    <rect x="32" y="120" width="214" height="92" rx="12" class="card-train"/>
+    <text x="50" y="148" class="t">Labelled collection</text>
+    <text x="50" y="170" class="s">Metadata.csv: isolate, year,</text>
+    <text x="50" y="187" class="s">S/R per antibiotic</text>
+    <text x="50" y="204" class="m">1,936 E. coli genomes</text>
+  </g>
+
+  <g>
+    <rect x="290" y="120" width="214" height="92" rx="12" class="card-train"/>
+    <text x="308" y="148" class="t">Roary pan-genome</text>
+    <text x="308" y="170" class="s">gene_presence_absence.Rtab</text>
+    <text x="308" y="187" class="s">population structure matrix</text>
+    <text x="308" y="204" class="m">17,198 gene clusters</text>
+  </g>
+
+  <g>
+    <rect x="548" y="120" width="196" height="92" rx="12" class="card-accent"/>
+    <text x="566" y="148" class="t">panpred preprocess</text>
+    <text x="566" y="170" class="s">drop non-unique names,</text>
+    <text x="566" y="187" class="s">collapse identical patterns,</text>
+    <text x="566" y="204" class="s">join into G / Y / S features</text>
+  </g>
+
+  <g>
+    <rect x="788" y="120" width="196" height="92" rx="12" class="card-accent"/>
+    <text x="806" y="148" class="t">panpred train</text>
+    <text x="806" y="170" class="s">LR &#183; RF &#183; GB &#183; DL</text>
+    <text x="806" y="187" class="s">stratified held-out split</text>
+    <text x="806" y="204" class="s">probability calibration</text>
+  </g>
+
+  <g>
+    <rect x="1028" y="120" width="180" height="92" rx="12" class="card-accent"/>
+    <text x="1046" y="148" class="t">Model bundle</text>
+    <text x="1046" y="170" class="s">CIP_gb_G.panpred</text>
+    <text x="1046" y="187" class="s">pipeline + feature order</text>
+    <text x="1046" y="204" class="s">+ metrics</text>
+  </g>
+
+  <path class="flow" d="M 246 166 L 282 166"/>
+  <path class="flow" d="M 504 166 L 540 166"/>
+  <path class="flow" d="M 744 166 L 780 166"/>
+  <path class="flow" d="M 984 166 L 1020 166"/>
+
+  <!-- bundle feeds prediction -->
+  <path class="flow-dash" d="M 1118 212 L 1118 300 L 905 300 L 905 356"/>
+
+  <line x1="32" y1="248" x2="1208" y2="248" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- ====================== prediction lane ====================== -->
+  <text x="32" y="286" class="lane">PREDICTION  (per genome, in the app or on the command line)</text>
+
+  <g>
+    <rect x="32" y="300" width="196" height="112" rx="12" class="card"/>
+    <text x="50" y="328" class="t">Your assembly</text>
+    <text x="50" y="350" class="s">one or more FASTA files,</text>
+    <text x="50" y="367" class="s">dropped into the app or</text>
+    <text x="50" y="384" class="s">passed with --fasta</text>
+    <text x="50" y="403" class="m">or a Roary presence/absence table</text>
+  </g>
+
+  <g>
+    <rect x="272" y="300" width="186" height="112" rx="12" class="card-warn"/>
+    <text x="290" y="328" class="t">Quality control</text>
+    <text x="290" y="350" class="s">genome size &#183; GC &#183; N50</text>
+    <text x="290" y="367" class="s">contig count &#183; ambiguous bases</text>
+    <text x="290" y="384" class="s">gene call rate</text>
+    <text x="290" y="403" class="m">failures are refused, not guessed</text>
+  </g>
+
+  <g>
+    <rect x="502" y="300" width="196" height="112" rx="12" class="card"/>
+    <text x="520" y="328" class="t">Gene calling</text>
+    <text x="520" y="350" class="s">k-mer containment against</text>
+    <text x="520" y="367" class="s">pan_genome_reference.fa</text>
+    <text x="520" y="384" class="s">k = 31, threshold 0.8</text>
+    <text x="520" y="403" class="m">no BLAST, no annotation step</text>
+  </g>
+
+  <g>
+    <rect x="742" y="300" width="196" height="112" rx="12" class="card-accent"/>
+    <text x="760" y="328" class="t">panpred predict</text>
+    <text x="760" y="350" class="s">features aligned to the exact</text>
+    <text x="760" y="367" class="s">order the model was trained on;</text>
+    <text x="760" y="384" class="s">missing clusters read as absent</text>
+    <text x="760" y="403" class="m">coverage travels with the call</text>
+  </g>
+
+  <g>
+    <rect x="982" y="300" width="226" height="112" rx="12" class="card-result"/>
+    <text x="1000" y="328" class="t">Resistant or susceptible</text>
+    <text x="1000" y="350" class="s">calibrated probability</text>
+    <text x="1000" y="367" class="s">95% ensemble interval</text>
+    <text x="1000" y="384" class="s">confidence band, or no call</text>
+    <text x="1000" y="403" class="m">CSV &#183; JSON &#183; on screen</text>
+  </g>
+
+  <path class="flow" d="M 228 356 L 264 356"/>
+  <path class="flow" d="M 458 356 L 494 356"/>
+  <path class="flow" d="M 698 356 L 734 356"/>
+  <path class="flow" d="M 938 356 L 974 356"/>
+
+  <!-- ====================== interpretation lane ====================== -->
+  <text x="32" y="444" class="lane">INTERPRETATION  (panpred explain)</text>
+
+  <g>
+    <rect x="32" y="484" width="278" height="136" rx="12" class="card"/>
+    <text x="50" y="512" class="t">Which genes drove it</text>
+    <text x="50" y="536" class="s">SHAP values where available,</text>
+    <text x="50" y="553" class="s">otherwise permutation importance</text>
+    <text x="50" y="570" class="s">signed: towards R or towards S</text>
+    <text x="50" y="593" class="m">prevalence in R vs S isolates</text>
+  </g>
+
+  <g>
+    <rect x="334" y="484" width="278" height="136" rx="12" class="card"/>
+    <text x="352" y="512" class="t">What they are</text>
+    <text x="352" y="536" class="s">matched against 152 determinants</text>
+    <text x="352" y="553" class="s">from the CARD and ResFinder</text>
+    <text x="352" y="570" class="s">screens of this collection,</text>
+    <text x="352" y="587" class="s">plus gene-family patterns</text>
+    <text x="352" y="608" class="m">canonical AMR genes are flagged</text>
+  </g>
+
+  <g>
+    <rect x="636" y="484" width="278" height="136" rx="12" class="card"/>
+    <text x="654" y="512" class="t">What travels with what</text>
+    <text x="654" y="536" class="s">clusters whose presence/absence</text>
+    <text x="654" y="553" class="s">correlates above 0.8 are grouped,</text>
+    <text x="654" y="570" class="s">so one plasmid does not read as</text>
+    <text x="654" y="587" class="s">twenty independent findings</text>
+    <text x="654" y="608" class="m">linkage group per feature</text>
+  </g>
+
+  <g>
+    <rect x="938" y="484" width="270" height="136" rx="12" class="card"/>
+    <text x="956" y="512" class="t">Gene or lineage?</text>
+    <text x="956" y="536" class="s">Cramer&#8217;s V against the population</text>
+    <text x="956" y="553" class="s">structure, share carried by the</text>
+    <text x="956" y="570" class="s">top lineage, resistance rate</text>
+    <text x="956" y="587" class="s">per lineage</text>
+    <text x="956" y="608" class="m">lineage markers are flagged</text>
+  </g>
+
+  <path class="flow-dash" d="M 1095 412 L 1095 456 L 171 456 L 171 476"/>
+  <path class="flow-dash" d="M 473 456 L 473 476"/>
+  <path class="flow-dash" d="M 775 456 L 775 476"/>
+  <path class="flow-dash" d="M 1073 456 L 1073 476"/>
+</svg>

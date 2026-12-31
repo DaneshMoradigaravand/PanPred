@@ -1,0 +1,54 @@
+name: macOS installer
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Attach the .dmg to the latest release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    name: build PanPred.dmg
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install create-dmg
+        run: brew install create-dmg
+
+      - name: Build the disk image
+        env:
+          # Set these three repository secrets to ship a signed, notarised app.
+          # Without them the build still succeeds and produces an unsigned .dmg.
+          PANPRED_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+        run: ./packaging/build_macos_dmg.sh
+
+      - name: Check the app launches
+        run: |
+          set -euo pipefail
+          hdiutil attach dist/PanPred-*.dmg -mountpoint /Volumes/PanPredCheck -nobrowse
+          test -x "/Volumes/PanPredCheck/PanPred.app/Contents/MacOS/PanPred"
+          hdiutil detach /Volumes/PanPredCheck
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PanPred-macos-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.dmg --clobber

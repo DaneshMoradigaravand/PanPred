@@ -1,0 +1,74 @@
+name: tests
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+
+      - name: Lint
+        run: ruff check panpred tests tools
+
+      - name: Test
+        run: pytest --cov=panpred --cov-report=term-missing
+
+  smoke:
+    name: end-to-end on the bundled data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[gui]'
+
+      - name: Train, predict and explain
+        run: |
+          set -euo pipefail
+          panpred info
+          panpred train \
+            --metadata test_data/Metadata.csv \
+            --genes test_data/AccessoryGene.csv \
+            --drug CIP --input-model G --model rf \
+            --n-estimators 60 --output models/
+          panpred info --model-dir models
+          panpred explain --model-file models/CIP_rf_G.panpred \
+            --metadata test_data/Metadata.csv \
+            --genes test_data/AccessoryGene.csv \
+            --structure test_data/PopulationStructure.csv \
+            --importance builtin --top 15

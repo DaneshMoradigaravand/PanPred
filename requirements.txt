@@ -1,5 +1,16 @@
-keras==2.9.0
-numpy==1.22.2
-pandas==1.0.5
-scikit_learn==1.1.1
-scipy==1.5.0
+# Runtime dependencies. The authoritative list lives in pyproject.toml; this
+# file is kept for `pip install -r requirements.txt` and for the Docker image.
+#
+#   pip install -e '.[gui]'        # library, CLI and graphical interface
+#   pip install -e '.[dev]'        # the above plus the test suite
+#
+numpy>=1.23
+pandas>=1.5
+scikit-learn>=1.2
+scipy>=1.9
+joblib>=1.2
+
+# Graphical interface
+fastapi>=0.110
+uvicorn[standard]>=0.27
+python-multipart>=0.0.9

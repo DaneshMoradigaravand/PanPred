@@ -1,0 +1,253 @@
+"""The command line interface and the HTTP API behind the graphical interface."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from panpred.cli import main
+
+
+@pytest.fixture()
+def model_dir(collection_files, tmp_path):
+    """A directory holding one trained model, as the GUI expects to find."""
+    target = tmp_path / "models"
+    code = main(
+        [
+            "train",
+            "--metadata", str(collection_files["metadata"]),
+            "--genes", str(collection_files["genes"]),
+            "--drug", "CIP",
+            "--input-model", "G",
+            "--model", "rf",
+            "--n-estimators", "30",
+            "--output", str(target),
+            "--json",
+        ]
+    )
+    assert code == 0
+    assert list(target.glob("*.panpred"))
+    return target
+
+
+# ---------------------------------------------------------------------- cli
+def test_version_and_help(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert "PanPred" in capsys.readouterr().out
+
+
+def test_no_command_prints_help(capsys):
+    assert main([]) == 0
+    assert "preprocess" in capsys.readouterr().out
+
+
+def test_info_lists_algorithms(capsys):
+    assert main(["info", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert set(payload["available_algorithms"]) == {"lr", "rf", "gb", "dl"}
+    assert payload["amr_catalogue_genes"] > 50
+    assert "CIP" in payload["antibiotics"]
+
+
+def test_train_then_predict_from_a_feature_table(model_dir, collection, tmp_path, capsys):
+    features = tmp_path / "new_isolates.csv"
+    collection["genes"].iloc[:3].to_csv(features)
+    output = tmp_path / "predictions.csv"
+
+    code = main(
+        [
+            "predict",
+            "--features", str(features),
+            "--model-dir", str(model_dir),
+            "--output", str(output),
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["predictions"]) == 3
+    row = payload["predictions"][0]
+    assert row["prediction"] in ("R", "S")
+    assert 0.0 <= row["probability_resistant"] <= 1.0
+    assert row["probability_low"] <= row["probability_high"]
+    assert output.is_file()
+    assert "probability_resistant" in output.read_text().splitlines()[0]
+
+
+def test_predict_from_fasta(model_dir, panel_file, assembly_file, capsys):
+    code = main(
+        [
+            "predict",
+            "--fasta", str(assembly_file),
+            "--panel", str(panel_file),
+            "--model-dir", str(model_dir),
+            "--qc", "off",
+            "--explain",
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["predictions"]) == 1
+    assert payload["predictions"][0]["sample"] == assembly_file.name
+    # The assembly carries blaTEM, so the explanation should name it.
+    genes = [
+        entry["gene"]
+        for entries in payload["sample_explanations"].values()
+        for entry in entries
+    ]
+    assert "blaTEM" in genes
+
+
+def test_predict_from_fasta_without_a_panel_explains_why(model_dir, assembly_file, capsys):
+    code = main(
+        ["predict", "--fasta", str(assembly_file), "--model-dir", str(model_dir)]
+    )
+    assert code == 2
+    assert "reference panel" in capsys.readouterr().err
+
+
+def test_qc_blocks_a_bad_assembly(model_dir, panel_file, tmp_path, capsys):
+    bad = tmp_path / "tiny.fasta"
+    bad.write_text(">contig\n" + "ACGT" * 500 + "\n")
+    code = main(
+        [
+            "predict",
+            "--fasta", str(bad),
+            "--panel", str(panel_file),
+            "--model-dir", str(model_dir),
+        ]
+    )
+    assert code == 2
+    assert "quality control" in capsys.readouterr().err
+
+
+def test_qc_command_reports_failures(tmp_path, capsys):
+    bad = tmp_path / "tiny.fasta"
+    bad.write_text(">contig\n" + "ACGT" * 500 + "\n")
+    code = main(["qc", str(bad), "--json"])
+    assert code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "fail"
+
+
+def test_preprocess_create_writes_a_curated_table(collection_files, tmp_path, capsys):
+    output = tmp_path / "curated.csv"
+    code = main(
+        [
+            "preprocess", "create",
+            "--metadata", str(collection_files["metadata"]),
+            "--genes", str(collection_files["genes"]),
+            "--drug", "CIP",
+            "--input-model", "G",
+            "--output", str(output),
+            "--json",
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["rows"] == 120
+    assert output.is_file()
+    assert output.read_text().splitlines()[0].startswith("Isolate,CIP,")
+
+
+def test_preprocess_dedup_collapses_identical_patterns(collection, tmp_path, capsys):
+    rtab = tmp_path / "genes.Rtab"
+    table = collection["genes"].transpose()
+    table.index.name = "Gene"
+    table.to_csv(rtab, sep="\t")
+    output = tmp_path / "curated_genes.csv"
+    code = main(["preprocess", "dedup", "--rtab", str(rtab), "--output", str(output), "--json"])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    # group_0 was created as a copy of blaTEM, so at least one is collapsed.
+    assert any("duplicate patterns" in note for note in payload["notes"])
+    assert output.is_file()
+
+
+def test_legacy_command_name_is_translated(capsys):
+    """PanPred 0.1's 'predict_GB' still works and says what it now means."""
+    with pytest.raises(SystemExit):
+        main(["predict_GB", "--help"])
+    captured = capsys.readouterr()
+    assert "PanPred 0.1 spelling" in captured.err
+
+
+def test_unknown_model_is_a_clean_error(collection_files, capsys):
+    code = main(
+        [
+            "train",
+            "--metadata", str(collection_files["metadata"]),
+            "--genes", str(collection_files["genes"]),
+            "--drug", "CIP",
+            "--model", "magic",
+        ]
+    )
+    assert code == 2
+    assert "Unknown model" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------- api
+@pytest.fixture()
+def client(model_dir):
+    fastapi_testclient = pytest.importorskip("fastapi.testclient")
+    from panpred.server.app import create_app
+
+    return fastapi_testclient.TestClient(create_app(model_dir=model_dir))
+
+
+def test_api_status_lists_models(client, model_dir):
+    response = client.get("/api/status")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["models"]
+    assert payload["models"][0]["drug"] == "CIP"
+    assert payload["model_dir"] == str(model_dir)
+
+
+def test_api_serves_the_interface(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "PanPred" in response.text
+    assert client.get("/assets/app.js").status_code == 200
+
+
+def test_api_qc_endpoint(client, assembly_file):
+    with assembly_file.open("rb") as handle:
+        response = client.post("/api/qc", files={"files": (assembly_file.name, handle)})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["reports"][0]["sample"] == assembly_file.name
+    assert payload["status"] in ("pass", "warn", "fail")
+
+
+def test_api_predicts_from_an_upload(client, panel_file, assembly_file):
+    with assembly_file.open("rb") as fasta, panel_file.open("rb") as panel:
+        response = client.post(
+            "/api/predict",
+            files={
+                "files": (assembly_file.name, fasta),
+                "panel": (panel_file.name, panel),
+            },
+            data={"qc_mode": "off", "explain": "true"},
+        )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert len(payload["predictions"]) == 1
+    assert payload["predictions"][0]["antibiotic"] == "CIP"
+    assert "probability_resistant" in payload["csv"].splitlines()[0]
+    assert payload["explanations"]
+
+
+def test_api_rejects_a_fasta_without_a_panel(client, assembly_file):
+    with assembly_file.open("rb") as handle:
+        response = client.post(
+            "/api/predict",
+            files={"files": (assembly_file.name, handle)},
+            data={"qc_mode": "off"},
+        )
+    assert response.status_code == 400
+    assert "reference panel" in response.json()["detail"]

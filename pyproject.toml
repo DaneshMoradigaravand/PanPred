@@ -1,0 +1,114 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "panpred"
+dynamic = ["version"]
+description = "Prediction of antibiotic resistance in Escherichia coli from large-scale pan-genome data"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+    { name = "Danesh Moradigaravand" },
+]
+maintainers = [
+    { name = "Danesh Moradigaravand" },
+]
+keywords = [
+    "antimicrobial resistance",
+    "machine learning",
+    "pan-genome",
+    "Escherichia coli",
+    "bioinformatics",
+    "genomics",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "numpy>=1.23",
+    "pandas>=1.5",
+    "scikit-learn>=1.2",
+    "scipy>=1.9",
+    "joblib>=1.2",
+]
+
+[project.optional-dependencies]
+gui = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "python-multipart>=0.0.9",
+]
+desktop = [
+    "panpred[gui]",
+    "pywebview>=4.4",
+]
+explain = [
+    "shap>=0.44",
+]
+deep = [
+    "tensorflow>=2.13; platform_machine != 'i386'",
+    "scikeras>=0.12",
+]
+dev = [
+    "panpred[gui,explain]",
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "ruff>=0.4",
+    "httpx>=0.27",
+    "cairosvg>=2.7",
+    "pillow>=10.0",
+]
+all = ["panpred[desktop,explain,deep]"]
+
+[project.urls]
+Homepage = "https://github.com/DaneshMoradigaravand/PanPred"
+Paper = "https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1006258"
+Issues = "https://github.com/DaneshMoradigaravand/PanPred/issues"
+Laboratory = "https://ide.kaust.edu.sa/"
+
+[project.scripts]
+panpred = "panpred.cli:main"
+
+[project.gui-scripts]
+panpred-gui = "panpred.gui:app_main"
+
+[tool.setuptools.dynamic]
+version = { attr = "panpred._version.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["panpred*"]
+
+[tool.setuptools.package-data]
+panpred = [
+    "resources/*.tsv",
+    "resources/*.png",
+    "resources/*.svg",
+    "resources/*.icns",
+    "resources/*.ico",
+    "server/static/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B008", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]

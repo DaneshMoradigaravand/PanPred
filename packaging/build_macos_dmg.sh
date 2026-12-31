@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+#
+# Build PanPred.app and wrap it in a drag-to-Applications .dmg.
+#
+#   ./packaging/build_macos_dmg.sh            # unsigned, for local use
+#   PANPRED_CODESIGN_IDENTITY="Developer ID Application: ..." \
+#   PANPRED_NOTARY_PROFILE=panpred \
+#       ./packaging/build_macos_dmg.sh        # signed and notarised
+#
+# Needs macOS, Python 3.11+ and nothing else: create-dmg is used when present,
+# and hdiutil (which ships with macOS) otherwise.
+#
+# Models: anything placed in packaging/payload/ is copied into the app, so
+#
+#   mkdir -p packaging/payload/models
+#   cp models/*.panpred packaging/payload/models/
+#   cp pan_genome_reference.fa packaging/payload/
+#
+# before building gives users an app that predicts out of the box.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+VERSION="$(python3 -c 'import re,pathlib; print(re.search(r"\"([^\"]+)\"", pathlib.Path("panpred/_version.py").read_text()).group(1))')"
+export PANPRED_VERSION="$VERSION"
+APP="dist/PanPred.app"
+DMG="dist/PanPred-${VERSION}.dmg"
+VOLUME="PanPred ${VERSION}"
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "error: a .dmg can only be built on macOS. On Linux and Windows install with pip:" >&2
+  echo "       pip install 'panpred[desktop]'" >&2
+  exit 1
+fi
+
+echo "==> Building PanPred ${VERSION}"
+rm -rf build dist
+
+python3 -m pip install --upgrade pip wheel >/dev/null
+python3 -m pip install '.[desktop]' pyinstaller >/dev/null
+
+echo "==> Freezing the application"
+python3 -m PyInstaller packaging/panpred.spec --noconfirm --clean
+
+if [[ ! -d "$APP" ]]; then
+  echo "error: $APP was not produced; see the PyInstaller output above." >&2
+  exit 1
+fi
+
+# --- signing -----------------------------------------------------------------
+if [[ -n "${PANPRED_CODESIGN_IDENTITY:-}" ]]; then
+  echo "==> Signing with ${PANPRED_CODESIGN_IDENTITY}"
+  codesign --force --deep --options runtime --timestamp \
+    --entitlements packaging/entitlements.plist \
+    --sign "$PANPRED_CODESIGN_IDENTITY" "$APP"
+  codesign --verify --deep --strict --verbose=2 "$APP"
+else
+  echo "==> No PANPRED_CODESIGN_IDENTITY set; building an unsigned app."
+  echo "    Users will need to right-click the app and choose Open the first time,"
+  echo "    or run: xattr -dr com.apple.quarantine /Applications/PanPred.app"
+fi
+
+# --- disk image --------------------------------------------------------------
+echo "==> Building $DMG"
+rm -f "$DMG"
+
+if command -v create-dmg >/dev/null 2>&1; then
+  create-dmg \
+    --volname "$VOLUME" \
+    --volicon "panpred/resources/icon.icns" \
+    --window-pos 200 120 \
+    --window-size 640 400 \
+    --icon-size 110 \
+    --icon "PanPred.app" 160 180 \
+    --hide-extension "PanPred.app" \
+    --app-drop-link 470 180 \
+    --no-internet-enable \
+    "$DMG" "$APP"
+else
+  echo "    create-dmg not found (brew install create-dmg for a prettier window);"
+  echo "    falling back to hdiutil."
+  STAGING="$(mktemp -d)"
+  cp -R "$APP" "$STAGING/"
+  ln -s /Applications "$STAGING/Applications"
+  hdiutil create -volname "$VOLUME" -srcfolder "$STAGING" -ov -format UDZO "$DMG"
+  rm -rf "$STAGING"
+fi
+
+# --- notarisation ------------------------------------------------------------
+if [[ -n "${PANPRED_NOTARY_PROFILE:-}" ]]; then
+  echo "==> Notarising"
+  xcrun notarytool submit "$DMG" --keychain-profile "$PANPRED_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
+fi
+
+echo
+echo "Built $DMG"
+shasum -a 256 "$DMG"

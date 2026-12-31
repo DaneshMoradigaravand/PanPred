@@ -1,0 +1,407 @@
+/* PanPred graphical interface.
+ *
+ * Everything the user sees comes from text the server returns, which in turn
+ * can contain file names the user chose and gene names from their own files, so
+ * every value reaches the DOM through textContent rather than innerHTML.
+ */
+(function () {
+  "use strict";
+
+  var state = { files: [], features: null, panel: null, models: [], selected: [], last: null };
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function setStatus(message, kind) {
+    var node = byId("status");
+    node.textContent = message || "";
+    node.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function humanBytes(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  /* ------------------------------------------------------------- startup */
+  function loadStatus() {
+    fetch("/api/status")
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        byId("version").textContent = "v" + data.version;
+        state.models = data.models || [];
+        renderModels();
+        var panelNode = byId("panel-state");
+        if (data.panel_present) {
+          panelNode.textContent = "Using the reference panel at " + data.panel;
+          panelNode.className = "panel-state ok";
+        } else {
+          panelNode.textContent =
+            "No reference panel configured. Upload one below, or predict from a " +
+            "gene presence/absence table instead.";
+          panelNode.className = "panel-state warn";
+        }
+      })
+      .catch(function () {
+        setStatus("Could not reach the PanPred service.", "error");
+      });
+  }
+
+  function renderModels() {
+    var container = byId("models");
+    container.textContent = "";
+    var help = byId("model-help");
+    if (!state.models.length) {
+      help.textContent =
+        "No trained models found. Train one with: panpred train --metadata ... --genes ... --drug CIP --output models/";
+      help.className = "help warn";
+      return;
+    }
+    help.textContent =
+      "Choose the antibiotics to predict. Accuracy is the held-out accuracy recorded when the model was trained.";
+    help.className = "help";
+    state.models.forEach(function (model) {
+      var card = el("label", "modelcard");
+      var box = el("input");
+      box.type = "checkbox";
+      box.value = model.file;
+      box.checked = true;
+      box.addEventListener("change", readSelection);
+      card.appendChild(box);
+      var body = el("div", "modelcard-body");
+      body.appendChild(el("strong", null, model.drug + " \u2014 " + model.drug_name));
+      var meta = el("span", "modelcard-meta");
+      var bits = [model.model, model.input_model];
+      if (model.accuracy) bits.push("accuracy " + Number(model.accuracy).toFixed(2));
+      if (model.n_features) bits.push(model.n_features.toLocaleString() + " features");
+      meta.textContent = bits.join(" \u00b7 ");
+      body.appendChild(meta);
+      card.appendChild(body);
+      container.appendChild(card);
+    });
+    readSelection();
+  }
+
+  function readSelection() {
+    state.selected = Array.prototype.slice
+      .call(document.querySelectorAll("#models input[type=checkbox]"))
+      .filter(function (b) { return b.checked; })
+      .map(function (b) { return b.value; });
+  }
+
+  /* ---------------------------------------------------------- file input */
+  function renderFiles() {
+    var list = byId("filelist");
+    list.textContent = "";
+    state.files.forEach(function (file, index) {
+      var item = el("li");
+      item.appendChild(el("span", "filename", file.name));
+      item.appendChild(el("span", "filesize", humanBytes(file.size)));
+      var remove = el("button", "link", "remove");
+      remove.addEventListener("click", function () {
+        state.files.splice(index, 1);
+        renderFiles();
+      });
+      item.appendChild(remove);
+      list.appendChild(item);
+    });
+  }
+
+  function addFiles(fileList) {
+    Array.prototype.slice.call(fileList).forEach(function (file) {
+      state.files.push(file);
+    });
+    renderFiles();
+    setStatus("");
+  }
+
+  function wireDropzone() {
+    var zone = byId("dropzone");
+    var input = byId("fasta");
+    zone.addEventListener("click", function () { input.click(); });
+    zone.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); input.click(); }
+    });
+    input.addEventListener("change", function () { addFiles(input.files); input.value = ""; });
+    ["dragenter", "dragover"].forEach(function (name) {
+      zone.addEventListener(name, function (event) {
+        event.preventDefault();
+        zone.classList.add("dragging");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (name) {
+      zone.addEventListener(name, function (event) {
+        event.preventDefault();
+        zone.classList.remove("dragging");
+      });
+    });
+    zone.addEventListener("drop", function (event) {
+      if (event.dataTransfer && event.dataTransfer.files) addFiles(event.dataTransfer.files);
+    });
+    byId("features").addEventListener("change", function (e) {
+      state.features = e.target.files[0] || null;
+    });
+    byId("panel").addEventListener("change", function (e) {
+      state.panel = e.target.files[0] || null;
+    });
+  }
+
+  /* ------------------------------------------------------------- requests */
+  function buildForm() {
+    var form = new FormData();
+    state.files.forEach(function (file) { form.append("files", file, file.name); });
+    if (state.features) form.append("features", state.features, state.features.name);
+    if (state.panel) form.append("panel", state.panel, state.panel.name);
+    form.append("models", state.selected.join(","));
+    form.append("kmer", byId("kmer").value || "31");
+    form.append("threshold", byId("threshold").value || "0.8");
+    form.append("year", byId("year").value || "");
+    form.append("qc_mode", byId("qc-mode").value);
+    form.append("force", byId("force").checked ? "true" : "false");
+    form.append("explain", "true");
+    return form;
+  }
+
+  function busy(isBusy) {
+    byId("btn-predict").disabled = isBusy;
+    byId("btn-qc").disabled = isBusy;
+    document.body.classList.toggle("busy", isBusy);
+  }
+
+  function post(url, form, onOk) {
+    busy(true);
+    fetch(url, { method: "POST", body: form })
+      .then(function (response) {
+        return response.json().then(function (data) {
+          if (!response.ok) throw new Error(data.detail || "Request failed");
+          return data;
+        });
+      })
+      .then(function (data) { busy(false); onOk(data); })
+      .catch(function (error) {
+        busy(false);
+        setStatus(error.message || String(error), "error");
+      });
+  }
+
+  function onPredict() {
+    if (!state.files.length && !state.features) {
+      setStatus("Add at least one assembly, or a gene presence/absence table.", "error");
+      return;
+    }
+    if (!state.selected.length) {
+      setStatus("Select at least one model.", "error");
+      return;
+    }
+    setStatus("Calling genes and predicting\u2026 this can take a minute per genome.", "working");
+    post("/api/predict", buildForm(), function (data) {
+      state.last = data;
+      setStatus("Done.", "ok");
+      renderResults(data);
+    });
+  }
+
+  function onQc() {
+    if (!state.files.length) {
+      setStatus("Add at least one assembly to check.", "error");
+      return;
+    }
+    var form = new FormData();
+    state.files.forEach(function (file) { form.append("files", file, file.name); });
+    setStatus("Checking assemblies\u2026", "working");
+    post("/api/qc", form, function (data) {
+      setStatus("Quality control finished: " + data.status + ".", data.status === "fail" ? "error" : "ok");
+      byId("results").hidden = false;
+      byId("result-notes").textContent = "";
+      byId("result-cards").textContent = "";
+      byId("result-table").textContent = "";
+      byId("result-explain").textContent = "";
+      renderQc(data.reports);
+      byId("results").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  /* -------------------------------------------------------------- results */
+  function renderResults(data) {
+    byId("results").hidden = false;
+
+    var notes = byId("result-notes");
+    notes.textContent = "";
+    (data.notes || []).forEach(function (note) {
+      notes.appendChild(el("p", "note", note));
+    });
+    Object.keys(data.skipped || {}).forEach(function (name) {
+      notes.appendChild(el("p", "note error", "Skipped " + name + ": " + data.skipped[name]));
+    });
+
+    renderCards(data.predictions || []);
+    renderTable(data.predictions || []);
+    renderExplanations(data.explanations || {});
+    renderQc(data.qc || []);
+    byId("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function renderCards(rows) {
+    var container = byId("result-cards");
+    container.textContent = "";
+    rows.forEach(function (row) {
+      var resistant = row.prediction === "R";
+      var inconclusive = row.confidence && row.confidence.indexOf("inconclusive") === 0;
+      var unreliable = row.confidence && row.confidence.indexOf("unreliable") === 0;
+      var card = el("div", "card " + (unreliable || inconclusive ? "card-unknown" : resistant ? "card-r" : "card-s"));
+      card.appendChild(el("div", "card-drug", row.antibiotic + " \u00b7 " + (row.antibiotic_name || "")));
+      card.appendChild(el("div", "card-call", inconclusive || unreliable ? "?" : row.prediction));
+      card.appendChild(el("div", "card-sample", row.sample));
+      if (row.probability_resistant !== undefined && row.probability_resistant !== null) {
+        var pct = Math.round(row.probability_resistant * 100);
+        var bar = el("div", "bar");
+        var fill = el("div", "bar-fill");
+        fill.style.width = pct + "%";
+        bar.appendChild(fill);
+        if (row.probability_low !== undefined && row.probability_high !== undefined) {
+          var band = el("div", "bar-band");
+          band.style.left = Math.round(row.probability_low * 100) + "%";
+          band.style.width = Math.max(1, Math.round((row.probability_high - row.probability_low) * 100)) + "%";
+          bar.appendChild(band);
+        }
+        card.appendChild(bar);
+        var text = pct + "% probability resistant";
+        if (row.probability_low !== undefined && row.probability_high !== undefined) {
+          text += " (" + Math.round(row.probability_low * 100) + "\u2013" +
+            Math.round(row.probability_high * 100) + "%)";
+        }
+        card.appendChild(el("div", "card-prob", text));
+      }
+      if (row.confidence) card.appendChild(el("div", "card-conf", "confidence: " + row.confidence));
+      if (row.feature_coverage !== undefined) {
+        card.appendChild(el("div", "card-cov",
+          "feature coverage: " + Math.round(row.feature_coverage * 100) + "%"));
+      }
+      container.appendChild(card);
+    });
+  }
+
+  function renderTable(rows) {
+    var table = byId("result-table");
+    table.textContent = "";
+    if (!rows.length) return;
+    var columns = ["sample", "antibiotic", "prediction", "probability_resistant",
+      "probability_low", "probability_high", "confidence", "ensemble_spread",
+      "feature_coverage", "model", "calibration"];
+    columns = columns.filter(function (c) { return rows[0][c] !== undefined; });
+    var thead = el("thead");
+    var hrow = el("tr");
+    columns.forEach(function (c) { hrow.appendChild(el("th", null, c.replace(/_/g, " "))); });
+    thead.appendChild(hrow);
+    table.appendChild(thead);
+    var body = el("tbody");
+    rows.forEach(function (row) {
+      var tr = el("tr");
+      columns.forEach(function (c) { tr.appendChild(el("td", null, row[c])); });
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+  }
+
+  function renderExplanations(explanations) {
+    var container = byId("result-explain");
+    container.textContent = "";
+    var names = Object.keys(explanations);
+    if (!names.length) return;
+    container.appendChild(el("h3", null, "Influential genes present in each genome"));
+    container.appendChild(el("p", "help",
+      "Ranked by how much the model relies on them overall, filtered to those this genome carries. " +
+      "Genes marked AMR match PanPred's catalogue of canonical resistance determinants."));
+    names.forEach(function (name) {
+      var block = el("div", "explain-block");
+      block.appendChild(el("h4", null, name));
+      var list = el("ul", "genelist");
+      explanations[name].forEach(function (gene) {
+        var item = el("li");
+        item.appendChild(el("code", null, gene.gene));
+        if (gene.canonical_resistance_gene) item.appendChild(el("span", "tag tag-amr", "AMR"));
+        if (gene.family) item.appendChild(el("span", "tag", gene.family));
+        if (gene.confers_resistance_to) {
+          item.appendChild(el("span", "genenote", "\u2192 " + gene.confers_resistance_to));
+        }
+        if (gene.product) item.appendChild(el("span", "genenote", gene.product));
+        list.appendChild(item);
+      });
+      block.appendChild(list);
+      container.appendChild(block);
+    });
+  }
+
+  function renderQc(reports) {
+    var container = byId("result-qc");
+    container.textContent = "";
+    if (!reports || !reports.length) return;
+    container.appendChild(el("h3", null, "Quality control"));
+    reports.forEach(function (report) {
+      var block = el("details", "qc-block " + report.status);
+      var summary = el("summary");
+      summary.appendChild(el("span", "qc-status " + report.status, report.status.toUpperCase()));
+      summary.appendChild(el("span", "qc-sample", report.sample));
+      block.appendChild(summary);
+      if (report.statistics) {
+        var stats = el("dl", "qc-stats");
+        Object.keys(report.statistics).forEach(function (key) {
+          stats.appendChild(el("dt", null, key.replace(/_/g, " ")));
+          stats.appendChild(el("dd", null, report.statistics[key]));
+        });
+        block.appendChild(stats);
+      }
+      var list = el("ul", "qc-checks");
+      (report.checks || []).forEach(function (check) {
+        var item = el("li", check.status);
+        item.appendChild(el("span", "qc-status " + check.status, check.status));
+        item.appendChild(el("span", "qc-name", check.check));
+        item.appendChild(el("span", "qc-message", check.message));
+        if (check.expected) item.appendChild(el("span", "qc-expected", "expected " + check.expected));
+        list.appendChild(item);
+      });
+      block.appendChild(list);
+      container.appendChild(block);
+    });
+  }
+
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var url = URL.createObjectURL(blob);
+    var link = el("a");
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function wireButtons() {
+    byId("btn-predict").addEventListener("click", onPredict);
+    byId("btn-qc").addEventListener("click", onQc);
+    byId("btn-csv").addEventListener("click", function () {
+      if (!state.last) return;
+      download("panpred_predictions.csv", state.last.csv || "", "text/csv");
+    });
+    byId("btn-json").addEventListener("click", function () {
+      if (!state.last) return;
+      download("panpred_report.json", JSON.stringify(state.last, null, 2), "application/json");
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    wireDropzone();
+    wireButtons();
+    loadStatus();
+  });
+})();
