@@ -69,8 +69,8 @@ the quarantine flag macOS puts on it, then open it and drag PanPred to
 Applications:
 
 ```bash
-xattr -cr ~/Downloads/PanPred-1.0.0.dmg
-open ~/Downloads/PanPred-1.0.0.dmg
+xattr -cr ~/Downloads/PanPred-1.1.0.dmg
+open ~/Downloads/PanPred-1.1.0.dmg
 ```
 
 This build is unsigned, so without that first command Gatekeeper refuses it,
@@ -145,6 +145,54 @@ export PANPRED_NOTARY_PROFILE=panpred     # xcrun notarytool store-credentials
 The same build runs in GitHub Actions on every published release
 (`.github/workflows/release-macos.yml`), so tagging a release produces a `.dmg`
 without a Mac of your own.
+
+---
+
+## The models that come with PanPred
+
+11 models ship with the package, one per antibiotic. They are found
+automatically, so a fresh install predicts straight away:
+
+```bash
+panpred predict --features gene_presence_absence.Rtab --output calls.csv
+```
+
+They were trained on the collection from the paper -- 1,936 isolates, 17,198
+accessory gene clusters, predictor set `G` -- by training gradient boosting, a
+random forest, L2 logistic regression and a dense network on the same stratified
+70/30 split for each antibiotic and keeping the best by held-out ROC AUC.
+Gradient boosting won every time.
+
+| Antibiotic | Accuracy | Balanced | ROC AUC | Recall on resistant |
+| --- | ---: | ---: | ---: | ---: |
+| GEN | 0.969 | 0.914 | 0.958 | 0.835 |
+| TMP | 0.917 | 0.913 | 0.946 | 0.888 |
+| CTX | 0.950 | 0.898 | 0.958 | 0.809 |
+| CET | 0.901 | 0.886 | 0.926 | 0.806 |
+| CIP | 0.935 | 0.875 | 0.963 | 0.767 |
+| CTZ | 0.948 | 0.870 | 0.969 | 0.762 |
+| TBM | 0.901 | 0.867 | 0.933 | 0.784 |
+| AMX | 0.866 | 0.863 | 0.914 | 0.879 |
+| CXM | 0.909 | 0.852 | 0.906 | 0.731 |
+| AMP | 0.870 | 0.794 | 0.906 | 0.947 |
+| AMC | 0.774 | 0.710 | 0.812 | 0.545 |
+
+Read balanced accuracy rather than accuracy where a phenotype is rare: 0.94
+accuracy means nothing when 94% of isolates are susceptible.
+
+**TZP has no model.** It never predicted resistance on held-out data, so
+shipping it would have meant an application that answers *susceptible* to every
+isolate and sounds confident doing it. `panpred train --drug TZP` will
+still build one if you want to experiment.
+
+These models come from one national collection of bloodstream isolates, so a
+prediction on a recent isolate from elsewhere is a hypothesis rather than a
+result. The interval and confidence band on every prediction are there to be
+read. Details in [panpred/pretrained/README.md](../panpred/pretrained/README.md).
+
+**Your own models take precedence.** PanPred looks in `./models`, then your
+per-user data directory, then the packaged set; `--model-dir` and
+`PANPRED_MODEL_DIR` override everything.
 
 ---
 
@@ -384,13 +432,18 @@ panpred info
 ```
 
 ```
-PanPred 1.0.0 (Python 3.12.1)
+PanPred 1.1.0 (Python 3.12.1)
 AMR catalogue: 96 canonical resistance genes
 SHAP explanations: available
-Model directory: /home/you/.local/share/panpred/models
-No trained models found. Train one with 'panpred train'.
+Model directory: /usr/lib/python3.12/site-packages/panpred/pretrained
+GEN  Gentamicin       gb  G  accuracy 0.969  balanced 0.914
+TMP  Trimethoprim     gb  G  accuracy 0.917  balanced 0.913
+CTX  Cefotaxime       gb  G  accuracy 0.950  balanced 0.898
 ...
 ```
+
+Those are the models that come with PanPred. Nothing has to be trained before
+the first prediction.
 
 ### 2. Train a ciprofloxacin model
 
@@ -785,7 +838,7 @@ support every pipeline. The report always names the method it actually used;
 
 **macOS says the app is damaged.** It is unsigned, not damaged. Clear the
 quarantine flag on the disk image before opening it, `xattr -cr
-~/Downloads/PanPred-1.0.0.dmg`, or on the installed app, `xattr -dr
+~/Downloads/PanPred-1.1.0.dmg`, or on the installed app, `xattr -dr
 com.apple.quarantine /Applications/PanPred.app`.
 
 **The app starts and quits, or the window never appears.** It could not start

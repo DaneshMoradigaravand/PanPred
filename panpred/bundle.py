@@ -84,6 +84,7 @@ class ModelBundle:
         if target.suffix != BUNDLE_SUFFIX:
             target = target.with_name(target.name + BUNDLE_SUFFIX)
         target.parent.mkdir(parents=True, exist_ok=True)
+        self._write_summary(target)
         if not self.created:
             self.created = _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
         payload = {
@@ -103,6 +104,17 @@ class ModelBundle:
         }
         joblib.dump(payload, target, compress=3)
         return target
+
+    def _write_summary(self, target: Path) -> None:
+        """Write the JSON description that :func:`summarise` reads."""
+        try:
+            summary = self.summary()
+            summary["file"] = target.name
+            summary_path(target).write_text(
+                json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8"
+            )
+        except OSError:  # pragma: no cover - a read-only directory is not fatal
+            pass
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> ModelBundle:
@@ -187,6 +199,34 @@ class ModelBundle:
         return frame, report
 
 
+def summary_path(bundle_path: str | os.PathLike[str]) -> Path:
+    """The small JSON file written beside a bundle, holding its description."""
+    target = Path(bundle_path)
+    return target.with_name(target.name + ".json")
+
+
+def summarise(path: str | os.PathLike[str]) -> dict[str, Any]:
+    """Describe a bundle without unpickling its pipeline where possible.
+
+    Reading a bundle means unpickling a calibrated ensemble, which takes about
+    three seconds each; listing eleven of them took over half a minute, and the
+    interface does that every time it loads. The description is therefore
+    written beside the bundle when it is saved, and only a bundle without a
+    current one is opened in full.
+    """
+    target = Path(path)
+    sidecar = summary_path(target)
+    if sidecar.is_file() and sidecar.stat().st_mtime >= target.stat().st_mtime:
+        try:
+            return json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass  # fall back to the bundle itself
+    bundle = ModelBundle.load(target)
+    summary = bundle.summary()
+    bundle._write_summary(target)
+    return summary
+
+
 def discover_models(directory: str | os.PathLike[str]) -> list[Path]:
     """Every bundle in a directory, sorted by name."""
     folder = Path(directory)
@@ -195,19 +235,35 @@ def discover_models(directory: str | os.PathLike[str]) -> list[Path]:
     return sorted(folder.glob(f"*{BUNDLE_SUFFIX}"))
 
 
+def pretrained_dir() -> Path:
+    """The models shipped with PanPred itself.
+
+    These are trained on the collection from the paper, one per antibiotic, and
+    are what makes the application useful the moment it is installed: nobody
+    has to train anything to get a prediction.
+    """
+    return Path(__file__).resolve().parent / "pretrained"
+
+
 def default_model_dir() -> Path:
     """Where PanPred looks for models when none is given.
 
-    ``PANPRED_MODEL_DIR`` wins, so the macOS app bundle can point at the models
-    shipped inside it; otherwise ``./models`` if it exists, then the per-user
-    data directory.
+    In order: ``PANPRED_MODEL_DIR``, so the application bundle can point at the
+    models inside it; ``./models`` in the working directory; the per-user data
+    directory, once something has been trained into it; and finally the models
+    shipped with PanPred. The first directory that actually holds a bundle
+    wins, so a model you trained yourself takes precedence over the ones that
+    came with the package, and the pretrained set is the floor rather than a
+    thing you have to opt into.
     """
     env = os.environ.get("PANPRED_MODEL_DIR")
     if env:
         return Path(env).expanduser()
-    local = Path.cwd() / "models"
-    if local.is_dir():
-        return local
+    for candidate in (Path.cwd() / "models", user_data_dir() / "models", pretrained_dir()):
+        if discover_models(candidate):
+            return candidate
+    # Nothing anywhere: name the per-user directory, which is where `panpred
+    # train` writes and therefore where a model will appear next.
     return user_data_dir() / "models"
 
 

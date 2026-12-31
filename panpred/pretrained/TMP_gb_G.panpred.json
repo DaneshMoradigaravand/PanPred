@@ -1,0 +1,21 @@
+{
+  "drug": "TMP",
+  "drug_name": "Trimethoprim",
+  "drug_class": "Antifolate",
+  "model": "gb",
+  "input_model": "G",
+  "n_features": 17198,
+  "n_gene_features": 17198,
+  "n_structure_features": 0,
+  "uses_year": false,
+  "n_train": 588,
+  "n_test": 253,
+  "created": "2026-12-31T16:57:38+00:00",
+  "panpred_version": "1.0.0",
+  "sklearn_version": "1.10.0",
+  "accuracy": 0.9169960474308301,
+  "balanced_accuracy": 0.9131033158366406,
+  "roc_auc": 0.9459096146460121,
+  "notes": "Trained on the 1,936-isolate E. coli collection of Moradigaravand et al. (PLoS Comput Biol 2018). Selected as the best of gradient boosting, random forest, logistic regression and a dense network by held-out ROC AUC.",
+  "file": "TMP_gb_G.panpred"
+}

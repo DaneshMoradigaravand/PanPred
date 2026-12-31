@@ -93,6 +93,9 @@ panpred = [
     "resources/*.icns",
     "resources/*.ico",
     "server/static/*",
+    "pretrained/*.panpred",
+    "pretrained/*.md",
+    "pretrained/*.json",
 ]
 
 [tool.pytest.ini_options]

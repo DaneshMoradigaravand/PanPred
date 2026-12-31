@@ -7,6 +7,10 @@ packaging/payload/
 # Trained models and user data
 models/
 *.panpred
+*.panpred.json
+# ...except the ones that ship with PanPred, which are part of the package.
+!panpred/pretrained/*.panpred
+!panpred/pretrained/*.panpred.json
 
 # Python
 __pycache__/

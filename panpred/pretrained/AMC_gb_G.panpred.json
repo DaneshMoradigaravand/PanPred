@@ -1,0 +1,21 @@
+{
+  "drug": "AMC",
+  "drug_name": "Co-amoxiclav (amoxicillin/clavulanate)",
+  "drug_class": "Penicillin + inhibitor",
+  "model": "gb",
+  "input_model": "G",
+  "n_features": 17198,
+  "n_gene_features": 17198,
+  "n_structure_features": 0,
+  "uses_year": false,
+  "n_train": 1176,
+  "n_test": 504,
+  "created": "2026-12-31T16:45:47+00:00",
+  "panpred_version": "1.0.0",
+  "sklearn_version": "1.10.0",
+  "accuracy": 0.7738095238095238,
+  "balanced_accuracy": 0.7098701298701299,
+  "roc_auc": 0.8123191094619666,
+  "notes": "Trained on the 1,936-isolate E. coli collection of Moradigaravand et al. (PLoS Comput Biol 2018). Selected as the best of gradient boosting, random forest, logistic regression and a dense network by held-out ROC AUC.",
+  "file": "AMC_gb_G.panpred"
+}
