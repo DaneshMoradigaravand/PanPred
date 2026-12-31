@@ -111,6 +111,8 @@ input[type="range"] { width: 100%; margin-top: 6px; accent-color: var(--accent);
 
 /* ----------------------------------------------------------- dropzone */
 .dropzone {
+  position: relative;
+  display: block;
   border: 2px dashed var(--border);
   border-radius: var(--radius);
   padding: 18px 12px;
@@ -119,7 +121,25 @@ input[type="range"] { width: 100%; margin-top: 6px; accent-color: var(--accent);
   background: var(--surface);
   transition: border-color 0.15s, background 0.15s;
 }
-.dropzone:hover, .dropzone:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+/* The input covers the whole zone so that a click lands on it rather than on
+   the box around it: the native window will not open a file dialog for a
+   click that script forwarded. Invisible, but still really there. */
+.dropzone input[type="file"].dropinput {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;       /* the generic file-input rule adds 5px, leaving a dead strip */
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dropzone:hover, .dropzone:focus-within { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+.dropzone:focus-within { box-shadow: 0 0 0 3px var(--accent-soft); }
 .dropzone.dragging { border-color: var(--accent); background: var(--accent-soft); }
 .dropicon { width: 30px; height: 30px; color: var(--accent); }
 .dropzone-title { margin: 6px 0 2px; font-weight: 600; font-size: 13.5px; }

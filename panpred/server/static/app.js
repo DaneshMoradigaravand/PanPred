@@ -172,10 +172,11 @@
   function wireDropzone() {
     var zone = byId("dropzone");
     var input = byId("fasta");
-    zone.addEventListener("click", function () { input.click(); });
-    zone.addEventListener("keydown", function (event) {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); input.click(); }
-    });
+    // No synthetic input.click() here. The native window (WKWebView) opens a
+    // file dialog only for a click that really landed on the input, so the
+    // input covers the whole dropzone and the label points at it; calling
+    // click() from script did nothing there, which left drag and drop as the
+    // only way in.
     input.addEventListener("change", function () { addFiles(input.files); input.value = ""; });
     ["dragenter", "dragover"].forEach(function (name) {
       zone.addEventListener(name, function (event) {
@@ -189,6 +190,8 @@
         zone.classList.remove("dragging");
       });
     });
+    // preventDefault above keeps the input from taking the drop itself, so the
+    // files arrive once, here, rather than twice.
     zone.addEventListener("drop", function (event) {
       if (event.dataTransfer && event.dataTransfer.files) addFiles(event.dataTransfer.files);
     });
