@@ -19,7 +19,7 @@
     "chosen_by": "held-out ROC AUC on a stratified 30% split",
     "minimum_balanced_accuracy": 0.6,
     "built_with": "scikit-learn 1.7.2",
-    "why_that_version": "A model is a pickled scikit-learn pipeline, and those do not move between scikit-learn versions. 1.7 is the newest line that still supports Python 3.9 to 3.13, so models built on it load for the widest set of installs."
+    "why_that_version": "Pickled scikit-learn pipelines do not load across scikit-learn versions, not even minor ones: 1.9 and 1.10 both fail to read what 1.7 wrote. 1.7 is the newest line that still supports Python 3.9 to 3.13, so the package pins >=1.7,<1.8."
   },
   "models": [
     {

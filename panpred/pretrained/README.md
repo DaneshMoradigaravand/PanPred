@@ -51,10 +51,18 @@ panpred train --metadata Metadata.csv --genes AccessoryGene.csv --drug TZP \
 ## Which scikit-learn they need
 
 A model is a pickled scikit-learn pipeline, and those do not move between
-scikit-learn versions: one written by 1.10 cannot be read by 1.7, and the
-reverse fails too. These were built with **scikit-learn 1.7**, the newest line
-that still supports Python 3.9 through 3.13, so they load for the widest set of
-installs; `pyproject.toml` pins that range for the same reason.
+scikit-learn versions -- not even between minor ones. Measured, not assumed:
+
+| Built with | 1.7 reads it | 1.9 reads it | 1.10 reads it |
+| --- | --- | --- | --- |
+| 1.7 | yes | no | no (`No module named '_loss'`) |
+| 1.10 | no (`__cinit__() takes exactly 3 positional arguments`) | no | yes |
+
+These were built with **scikit-learn 1.7**, the newest line that still supports
+Python 3.9 through 3.13, so `pyproject.toml` asks for `>=1.7,<1.8`. Pinning a
+single line is the price of shipping trained models at all; the alternative was
+requiring scikit-learn 1.10, which needs Python 3.12 and would have shut out
+anyone on an older interpreter.
 
 If you need a newer scikit-learn, train your own -- `panpred train` writes
 models for whatever version you have -- and they will be found ahead of these.
