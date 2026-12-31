@@ -1,0 +1,24 @@
+# Build and packaging output
+build/
+dist/
+*.egg-info/
+packaging/payload/
+
+# Trained models and user data
+models/
+*.panpred
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.venv/
+venv/
+
+# Editors and platforms
+.DS_Store
+.idea/
+.vscode/

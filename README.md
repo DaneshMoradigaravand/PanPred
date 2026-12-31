@@ -1,193 +1,337 @@
-# Prediction of antibiotic resistance in *Escherichia coli* from large-scale pan-genome data
+<div align="center">
+
+<img src="panpred/resources/icon.svg" width="112" alt="">
+
+# PanPred
+
+**Prediction of antibiotic resistance in *Escherichia coli* from large-scale pan-genome data**
+
+[![tests](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/ci.yml/badge.svg)](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/ci.yml)
+[![macOS installer](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/release-macos.yml/badge.svg)](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/release-macos.yml)
+[![paper](https://img.shields.io/badge/PLoS%20Comput%20Biol-10.1371%2Fjournal.pcbi.1006258-blue)](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1006258)
+
+Drop in a genome assembly, get a resistance prediction with an honest estimate of
+how much to trust it — in an app, at the command line, or from Python.
+
+</div>
+
+<p align="center">
+  <img src="docs/images/workflow.png" alt="The PanPred workflow: training on a labelled collection produces a model bundle; an assembly passes quality control, gene calling and prediction; results are explained with SHAP, annotation, linkage groups and lineage association." width="100%">
+</p>
+
+---
 
 ## Table of contents
+
 1. [Citation](#citation)
-2. [Introduction](#content)
-3. [Installation](#installation)
-4. [Manual](#manual)
-5. [Supplemental files](#package)
-6. [Contact](#contact)
+2. [What this is](#what-this-is)
+3. [Install](#install)
+4. [Use it](#use-it)
+5. [What you get back](#what-you-get-back)
+6. [Which genes drove the call](#which-genes-drove-the-call)
+7. [Quality control](#quality-control)
+8. [Manual](#manual)
+9. [Data and supplementary files](#data-and-supplementary-files)
+10. [Development](#development)
+11. [What changed in 1.0](#what-changed-in-10)
+12. [Contact](#contact)
 
-----
+---
 
-### Citation <a name="citation"></a>
+## Citation
 
-This package has been developed by the Moradigaravand lab as part of the following paper:
+This package was developed by the Moradigaravand lab as part of:
 
-**Prediction of antibiotic resistance in Escherichia coli from large-scale pan-genome data**
-***D Moradigaravand, M Palm, A Farewell, V Mustonen, J Warringer, L Parts***
-*PLoS computational biology 14 (12), e1006258*
+> **Prediction of antibiotic resistance in *Escherichia coli* from large-scale pan-genome data**
+> D Moradigaravand, M Palm, A Farewell, V Mustonen, J Warringer, L Parts
+> *PLoS Computational Biology* 14(12): e1006258 (2018).
+> <https://doi.org/10.1371/journal.pcbi.1006258>
 
-----
+---
 
-### Introduction <a name="content"></a>
-The emergence of microbial antibiotic resistance is a global health threat. In clinical settings, the key to controlling spread of resistant strains is accurate and rapid detection. As traditional culture-based methods are time consuming, genetic approaches have recently been developed for this task. The detection of antibiotic resistance is typically made by measuring a few known determinants previously identified from genome sequencing, and thus requires the prior knowledge of its biological mechanisms. To overcome this limitation, we employed machine learning models to predict resistance to 11 compounds across four classes of antibiotics from existing and novel whole genome sequences of 1936 E. coli strains. We considered a range of methods, and examined population structure, isolation year, gene content, and polymorphism information as predictors. Gradient boosted decision trees consistently outperformed alternative models with an average accuracy of 0.91 on held-out data (range 0.81-0.97). While the best models most frequently employed gene content, an average accuracy score of 0.90 could be obtained using population structure information alone. Single nucleotide variation data were less useful, and significantly improved prediction only for two antibiotics, including ciprofloxacin. These results demonstrate that antibiotic resistance in E. coli can be accurately predicted from whole genome sequences without a priori knowledge of mechanisms, and that both genomic and epidemiological data can be informative. This paves way to integrating machine learning approaches into diagnostic tools in the clinic.
+## What this is
 
-This package includes machine learning toolkit used for prediction. The models include a regularized logistic regression, random forests, gradient boosted decision tree and deep learning. 
+Antibiotic resistance is usually detected by looking for determinants someone
+has already characterised. The paper behind this package asked whether the
+phenotype can be predicted from the genome *without* that prior knowledge, using
+machine learning over the accessory genome of 1,936 *E. coli* strains. It can:
+gradient boosted decision trees reached a mean accuracy of 0.91 across 11
+compounds, and population structure alone reached 0.90.
 
-----
-### Installation <a name="installation"></a>
+PanPred is that method, packaged so it can be used on a genome of your own:
 
-There are three ways to run the tool:
+- **Predicts 12 antibiotics** across cephalosporins, penicillins,
+  aminoglycosides, trimethoprim and ciprofloxacin.
+- **Takes an assembly FASTA.** Gene clusters are called by exact k-mer
+  containment against a pan-genome reference — no BLAST, no annotation step, no
+  compiled dependency. A Roary presence/absence table works too.
+- **Says how sure it is.** Calibrated probabilities, a 95% interval from the
+  ensemble, and an explicit *inconclusive* verdict rather than a coin-flip call
+  dressed up as an answer.
+- **Checks what you give it.** Genome size, GC content, contiguity, ambiguous
+  bases and gene call rate are checked against what an *E. coli* assembly should
+  look like, and a wrong-species assembly is refused rather than answered.
+- **Explains itself.** SHAP values, annotation against the CARD and ResFinder
+  screens of this collection, linkage grouping of co-inherited clusters, and a
+  test of whether each hit is a resistance gene or just a lineage marker.
+- **Ships as an app.** A macOS `.dmg`, a pip package, and a Docker image.
 
-- The package may be downloaded and run as a binary file, **./PlasmidPred.bin**. 
+---
 
-- The tool is available on DockerHub and may be fetched and run using the following commmands:
+## Install
 
-```
-docker pull daneshmoradigaravand/panpred:latest
-docker run -v $PWD:/data --rm -it panpred ./PanPred.py -h
-```
+### macOS application
 
-- The python file may be executed directly, using the following command:
+Download the `.dmg` from the [releases page](https://github.com/DaneshMoradigaravand/PanPred/releases),
+open it, drag PanPred to Applications. No Python required.
 
-```
-python3 PanPred.py
-```
+> The first launch of an unsigned build is blocked by Gatekeeper: right-click the
+> app and choose **Open**, or run
+> `xattr -dr com.apple.quarantine /Applications/PanPred.app`.
 
-----
-### Manual <a name="manual"></a>
+### pip
 
-The tools is initiated using the binary command. The help instruction is called using -h option. The tool has two functionalities: preprocesssing and modelling.  
-
-```
-Usage: PanPred <command> [options]
-
-Command:
-		    preprocess	    preprocess and creates the NGS input data for Machine Learning tools
-		    predict_LR _RF _GB _DL	    Calls a Machine Learning model, i.e. Logistic regression, RandomForests, GradientBoosted and Deep Learning, to predict resistance from input
-```
-
-#### Preprocessing
-The preprocess step prodduces the input file for the modeling part. 
-
-```
-Usage:
-PanPred preprocess [options]
-
-Options:
-        -p STR   path to csv and Rtab files (Roary output files), default value: current path
-        -c STR   create: create input file,  encode: label encoder for population structure, dedup: prepare Roary output
-        -d STR   drug id number in the metadata file
-        -i STR   input model ['GY', 'GYS', 'G','GS', 'S', 'SY']
-        
-        -m STR   name of the metadata file 
-        -g STR   name of the accessory gene file
-        -s STR   name of the population strcuture file
-        
-        -r STR   name of Rtab file from Roary output (.Rtab)
-        -a STR   name of gene presence absence file from Roary output (.csv)
-
+```bash
+pip install 'panpred[gui]'      # library, CLI and graphical interface
+pip install 'panpred[all]'      # plus SHAP, the Keras backend and a native window
 ```
 
-The ***G***, ***Y*** and ***S*** options stand for gene presence and absence pattern, year and population strcture. The input for pangenoe should be in the format of the Rtab file from Roary. 
+### Docker
 
-
-#### Modelling
-
-The modelling toolkit comprises four models, callable using the perdicts options.
-
-
-##### Logistic regression based prediction
-
-```
-python PanPred.py predict_LR
-0.0
-Calls a Machine Learning modelLogistic regression
-Usage:
-PanPred predict [options]
-
-Options:
-        -p STR    path to input file and destination for output file 
-        -i STR    input file name
-        -g FLT    L2 penalty
-        -r FLT    train/test ratio
+```bash
+docker build -t panpred .
+docker run --rm -v "$PWD:/data" panpred predict \
+    --fasta /data/isolate.fasta --panel /data/pan_genome_reference.fa \
+    --model-dir /data/models
 ```
 
-##### Random forest based prediction
+---
 
-```
-python PanPred.py predict_RF
-None
-Calls a Machine Learning model RandomForests
-Usage:
-PanPred predict [options]
+## Use it
 
-Options:
-        -p STR    path to input file and destination for output file 
-        -i STR    input file name
-        -r FLT    train/test ratio
+### The app
 
-```
-##### Gradient boosted decision trees based prediction
-
-```
-python PanPred.py predict_GB
-None
-Calls a Machine Learning model GradientBossting 
-Usage:
-PanPred predict [options]
-
-Options:
-        -p STR    path to input file and destination for output file 
-        -i STR    input file name
-        -r FLT    train/test ratio
+```bash
+panpred gui
 ```
 
-##### Deep Learning based prediction
+Drop assemblies onto the page, tick the antibiotics, press **Predict
+resistance**. Everything runs locally: uploads go to a private temporary
+directory and are deleted when the request finishes.
+
+### The command line
+
+```bash
+# train a model once, on the collection shipped with this repository
+panpred train \
+    --metadata test_data/Metadata.csv \
+    --genes    test_data/AccessoryGene.csv \
+    --drug CIP --input-model G --model gb \
+    --output models/
+
+# predict for a genome of your own
+panpred predict \
+    --fasta my_isolate.fasta \
+    --panel pan_genome_reference.fa \
+    --model-dir models/ \
+    --output predictions.csv
+
+# or, if you have already run Roary
+panpred predict --features gene_presence_absence.Rtab --model-dir models/
+```
+
+`panpred --help` lists every command; `panpred info` describes your
+installation and the models it can find.
+
+### Python
+
+```python
+from panpred import workflow
+from panpred.bundle import ModelBundle
+
+bundle = ModelBundle.load("models/CIP_gb_G.panpred")
+result = workflow.predict(
+    bundles=[bundle],
+    fasta=["my_isolate.fasta"],
+    panel="pan_genome_reference.fa",
+)
+print(result.table)
+```
+
+---
+
+## What you get back
 
 ```
-python PanPred.py predict_DL
-Calls a Machine Learning model Deep Learning
-Usage:
-PanPred predict [options]
-
-Options:
-        -p STR    path to input file and destination for output file 
-        -i STR    input file name
-        -r FLT    train/test ratio
-        
-        -d FLT    drop_out
-        -n INT   number of nodes in the first layer
-        -m INT   number of nodes in intermediate layers
-        -l INT    number of layers
+          sample antibiotic prediction  probability_resistant  probability_low  probability_high   confidence  feature_coverage
+my_isolate.fasta        CIP          R                 0.8731           0.8012            0.9233         high            0.9851
+my_isolate.fasta        GEN          S                 0.0712           0.0401            0.1223         high            0.9851
+my_isolate.fasta        TMP          S                 0.5240           0.4015            0.6402 inconclusive            0.9851
 ```
 
-Note for random forests and gradient boosted decision trees optimal parameters reported in the paper are used. 
+Three separate things can make a call untrustworthy, and PanPred keeps them
+apart because the remedies differ:
 
+| | What it means | What to do |
+|---|---|---|
+| **ambiguity** | the probability sits near 0.5 | nothing — the model genuinely cannot tell |
+| **ensemble spread** | the ensemble members disagree | widen the interval you quote |
+| **feature coverage** | the sample supplied little of what the model needs | check the reference panel and the assembly |
 
-----
-### Supplemental files <a name="package"></a>
+The `report_call` column is `False` whenever PanPred thinks a call should not be
+reported at all. Filter on it.
 
-The test_data directory contains input files and basic ML commands.
+---
 
-- **/test_data**: input data used in the manuscript
-- **/Rcode**: R code for population structure matrix generator.
+## Which genes drove the call
 
-- **CARD_resistance**	CARD resistance results
+```bash
+panpred explain --model-file models/CIP_gb_G.panpred \
+    --metadata test_data/Metadata.csv --genes test_data/AccessoryGene.csv \
+    --structure test_data/PopulationStructure.csv --top 20
+```
 
-- **ResFinder_resistance** Resfinder resistance results
+```
+Importance method: SHAP (mean |value| over 200 isolates)
+  20 features shown, 7 are canonical resistance genes, 4 look like lineage markers, 3 linkage groups.
 
-- **GB_tuning.csv**	GB (Gradient boosted decision trees) hyperparameter tuning results 
+rank  gene                    import.     R/S prev.  lnk  flags
+   1  group_1150               0.0412     0.81/0.07    1  ->resistance
+   2  qnrS                     0.0387     0.44/0.01    1  AMR, ->resistance, quinolone resistance (plasmid)
+   3  blaTEM                   0.0295     0.69/0.21    1  AMR, ->resistance, beta-lactamase
+   5  yeiU                     0.0121     0.12/0.48    0  lineage:14, ->susceptibility
 
-- **LG_tuning.csv**	LG (Logistic Regression) hyperparameter tuning results
+Linkage groups (presence/absence correlated above 0.8):
+  group 1: group_1150, qnrS, blaTEM, sul2, aadA, strA, strB
+```
 
-- **NN_tuning.csv**	NN (Deep Learning) hyperparameter tuning results
+Read that as one plasmid-like block carrying several canonical determinants —
+not seven independent findings — plus a lineage marker the model is using as a
+proxy for a resistant clade. That distinction is the whole point of the
+`linkage_group` and `lineage_marker` columns.
 
-- **RF_tuning.csv**	RF (Random Forests) hyperparameter tuning results
+Canonical genes are matched against a catalogue built from the CARD/ARGannot and
+ResFinder screens of this very collection, which are in
+[`CARD_resistance`](CARD_resistance) and
+[`ResFinder_resistance`](ResFinder_resistance), plus gene-family patterns for
+`bla`, `tet`, `sul`, `dfr`, aminoglycoside-modifying enzymes, `qnr`,
+`gyrA`/`parC`, efflux pumps, porins and mobile elements.
 
-Esternal files are found 
+---
 
-- [Pan genome sequences](https://data.mendeley.com/datasets/t2pzcb37y8/1)
-- [Assembly files for newly sequenced genomes](https://data.mendeley.com/datasets/fhmbdc496y/1)
+## Quality control
 
-----
-### Contact <a name="contact"></a>
-For queries, please contact [Danesh Moradigaravand](mailto:d.moradigaravand@bham.ac.uk?subject=[GitHub]), Data-Driven Microbiology lab, Center for Computational Biology, University of Birmingham. 
- 
+```bash
+panpred qc my_isolate.fasta
+```
 
+| Check | Warn | Fail |
+|---|---|---|
+| sequence alphabet | < 90% ACGT | < 50% ACGT |
+| genome size | outside 4.2–5.9 Mb | outside 3.7–7.0 Mb |
+| GC content | outside 48.3–52.5% | outside 46.0–54.5% |
+| contig count | > 500 | > 2,000 |
+| N50 | < 20 kb | < 5 kb |
+| ambiguous bases | > 0.1% | > 2% |
+| gene call rate | < 5% or > 98% present | < 1% present |
+| feature coverage | < 70% | < 30% |
 
+Failures are refused rather than answered; `--qc strict`, `--qc off` and
+`--force` change that. A model will give a confident probability for a
+*Klebsiella* assembly, and nothing in that probability will say so — which is
+why these checks run before it.
 
+---
 
+## Manual
 
+The full manual is in **[docs/MANUAL.md](docs/MANUAL.md)**: every command and
+option, worked examples with real output, the input file formats, how to read
+the uncertainty, and how to build the installer yourself.
 
+---
+
+## Data and supplementary files
+
+| Path | Contents |
+|---|---|
+| [`test_data/`](test_data) | the 1,936-genome collection from the paper: metadata, accessory genes, population structure, curated inputs |
+| [`Rcode/`](Rcode) | R code for the population structure matrix |
+| [`CARD_resistance`](CARD_resistance) | CARD / ARGannot screen of the collection |
+| [`ResFinder_resistance`](ResFinder_resistance) | ResFinder screen of the collection |
+| `GB_tuning.csv`, `RF_tuning.csv`, `LG_tuning.csv`, `NN_tuning.csv` | hyperparameter tuning results for each model |
+| [`panpred/resources/amr_catalogue.tsv`](panpred/resources/amr_catalogue.tsv) | canonical resistance genes derived from the two screens above |
+
+External, from the paper:
+
+- [Pan-genome sequences](https://data.mendeley.com/datasets/t2pzcb37y8/1)
+- [Assemblies for the newly sequenced genomes](https://data.mendeley.com/datasets/fhmbdc496y/1)
+
+---
+
+## Development
+
+```bash
+git clone https://github.com/DaneshMoradigaravand/PanPred.git
+cd PanPred
+pip install -e '.[dev]'
+pytest
+ruff check panpred tests tools
+```
+
+Build the macOS installer:
+
+```bash
+./packaging/build_macos_dmg.sh
+```
+
+Re-render the icon and figures after editing their SVG sources:
+
+```bash
+python tools/render_assets.py
+```
+
+---
+
+## What changed in 1.0
+
+PanPred 0.1 could train a model and print a score; it could not predict for a
+genome you had not labelled, and it no longer ran on a current Python. 1.0:
+
+- **Models are saved.** `train` writes a `.panpred` bundle; `predict` applies it.
+- **Assemblies are accepted.** k-mer gene calling, so no Roary run per genome.
+- **A graphical interface** and a macOS `.dmg`.
+- **Uncertainty, QC and explanation**, as above.
+- **Correctness fixes**: scaling moved inside the pipeline (0.1 scaled the whole
+  matrix before splitting, leaking test data into training and inflating its
+  reported accuracy); stratified splits; `y.as_matrix()` and
+  `model.predict_classes()` removed, both of which had been deleted from pandas
+  and Keras years ago; the `dedup` command made reachable again.
+- **Tests and CI** on Linux and macOS, Python 3.10 and 3.12.
+
+Old commands still work: `python3 PanPred.py predict_GB ...` forwards to the new
+CLI and says what it now means.
+
+---
+
+## Contact
+
+**Danesh Moradigaravand**
+Infectious Disease Epidemiology, Biomedical Sciences (BioMed) Division
+King Abdullah University of Science and Technology (KAUST)
+Building 2 (Ibn Al Haytham), Level 4, Office 4335, Thuwal 23955, Saudi Arabia
+
+Lab website: <https://ide.kaust.edu.sa/> · Twitter: [@DaneshMoradi](https://twitter.com/DaneshMoradi)
+Office: +966 12 808 0746
+
+Questions and bug reports are welcome in the
+[issue tracker](https://github.com/DaneshMoradigaravand/PanPred/issues).
+
+---
+
+<div align="center">
+<sub>
+PanPred predicts a resistance phenotype statistically, from accessory gene content.
+It is a research tool, not a diagnostic: confirm every call by susceptibility testing.
+</sub>
+</div>

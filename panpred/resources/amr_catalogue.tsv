@@ -1,0 +1,153 @@
+gene	databases	drugs	n_isolates
+AmpC2_Ecoli_Bla	CARD/ARGannot		1936
+Penicillin_Binding_Protein_Ecoli_Bla	CARD/ARGannot		1936
+AMPH_Ecoli_Bla	CARD/ARGannot		1935
+blaTEM	ResFinder	betalactamase	934
+TEM-1D_Bla	CARD/ARGannot		933
+dfrA	ResFinder	trimethoprim	782
+AmpC1_Ecoli_Bla	CARD/ARGannot		753
+aadA	ResFinder	aminoglycosides	711
+SulII_Sul	CARD/ARGannot		611
+sul2	ResFinder	sulphonamides	611
+sul1	ResFinder	sulphonamides	595
+SulI_Sul	CARD/ARGannot		593
+StrA_AGly	CARD/ARGannot		588
+strA	ResFinder	aminoglycosides	588
+StrB_AGly	CARD/ARGannot		578
+strB	ResFinder	aminoglycosides	578
+TetR_Tet	CARD/ARGannot		440
+TetA_Tet	CARD/ARGannot		435
+tet(A)	ResFinder		435
+DfrA7_Tmt	CARD/ARGannot		416
+MphA_MLS	CARD/ARGannot		402
+mph(A)	ResFinder		402
+AadA4-5_AGly	CARD/ARGannot		375
+AadA_AGly	CARD/ARGannot		366
+blaCTX-M	ResFinder	betalactamase	351
+TetB_Tet	CARD/ARGannot		329
+tet(B)	ResFinder		329
+cat	ResFinder	chloramphenicol	308
+CTX-M-1_Bla	CARD/ARGannot		305
+Aac3-IIa_AGly	CARD/ARGannot		252
+aac(3)-II	ResFinder		252
+blaOXA	ResFinder	betalactamase	187
+OXA-1_Bla	CARD/ARGannot		181
+DfrA1_Tmt	CARD/ARGannot		170
+AacAad_AGly	CARD/ARGannot		164
+CatBx_Phe	CARD/ARGannot		164
+aac(6')	ResFinder		164
+DfrA5_Tmt	CARD/ARGannot		163
+CatA1_Phe	CARD/ARGannot		142
+CTX-M-9_Bla	CARD/ARGannot		111
+Sat-2A_AGly	CARD/ARGannot		107
+Qnr-S	ResFinder	quinolone	93
+Qnr-S_Flq	CARD/ARGannot		93
+Aph3''Ia_AGly	CARD/ARGannot		92
+aph(3')-I	ResFinder		92
+DfrA_Tmt	CARD/ARGannot		70
+FloR_Phe	CARD/ARGannot		68
+floR	ResFinder	chloramphenicol	67
+CmlA_Phe	CARD/ARGannot		64
+cml	ResFinder	chloramphenicol	64
+cmlA	ResFinder	chloramphenicol	64
+SHV-OKP-LEN_Bla	CARD/ARGannot		63
+blaSHV	ResFinder	betalactamase	63
+SulIII_Sul	CARD/ARGannot		61
+sul3	ResFinder	sulphonamides	61
+blaLEN	ResFinder	betalactamase	53
+TetM_Tet	CARD/ARGannot		52
+tet(M)	ResFinder		52
+blaOKP	ResFinder	betalactamase	51
+TetD_Tet	CARD/ARGannot		42
+tet(D)	ResFinder		42
+ErmB_MLS	CARD/ARGannot		41
+erm(B)	ResFinder		41
+CatA2_Phe	CARD/ARGannot		32
+ARR	ResFinder	rifampicin	25
+AadB_AGly	CARD/ARGannot		18
+MefB_MLS	CARD/ARGannot		18
+aadB	ResFinder	aminoglycosides	18
+mef(B)	ResFinder		18
+CMY_Bla	CARD/ARGannot		17
+blaCMY	ResFinder	betalactamase	17
+MphB_MLS	CARD/ARGannot		15
+mph(B)	ResFinder		15
+LnuF_MLS	CARD/ARGannot		13
+lnu(F)	ResFinder		13
+blaCFE	ResFinder	betalactamase	12
+Aac3-VIa_AGly	CARD/ARGannot		11
+aac(3)-VIa	ResFinder		11
+DfrA8_Tmt	CARD/ARGannot		10
+fosA	ResFinder	fosfomycin	9
+AphA2_AGly	CARD/ARGannot		8
+aph(3')-IIa	ResFinder		8
+DfrA19_Tmt	CARD/ARGannot		5
+NDM-1_Bla	CARD/ARGannot		5
+Qnr-B	ResFinder	quinolone	5
+QnrB_Flq	CARD/ARGannot		5
+blaNDM	ResFinder	betalactamase	5
+CARB_Bla	CARD/ARGannot		4
+FosA_Fcyn	CARD/ARGannot		4
+TetX_Tet	CARD/ARGannot		4
+blaCARB	ResFinder	betalactamase	4
+tet(X)	ResFinder		4
+Arr_Rif	CARD/ARGannot		3
+EreA_MLS	CARD/ARGannot		3
+Erm42_MLS	CARD/ARGannot		3
+Mcr1_Colistin	CARD/ARGannot		3
+QepA_Flq	CARD/ARGannot		3
+ere(A)	ResFinder		3
+erm(42)	ResFinder		3
+qepA	ResFinder	quinolone	3
+Aac6-IIc_AGly	CARD/ARGannot		2
+Aac6-Iaf_AGly	CARD/ARGannot		2
+CTX-M-2_Bla	CARD/ARGannot		2
+GES_Bla	CARD/ARGannot		2
+OXA-2_Bla	CARD/ARGannot		2
+OXA-9_Bla	CARD/ARGannot		2
+Qnr-D	ResFinder	quinolone	2
+QnrD_Flq	CARD/ARGannot		2
+aac(6')-IIc	ResFinder		2
+aac(6')-Iaf	ResFinder		2
+aac(6')-Il	ResFinder		2
+aac(6')-Iq	ResFinder		2
+blaDHA	ResFinder	betalactamase	2
+blaGES	ResFinder	betalactamase	2
+Aac3-Iva_AGly	CARD/ARGannot		1
+Aac6-Im_AGly	CARD/ARGannot		1
+Aph2-Ib_AGly	CARD/ARGannot		1
+Aph4-Ia_AGly	CARD/ARGannot		1
+Aph_AGly	CARD/ARGannot		1
+CMY-MOX_Bla	CARD/ARGannot		1
+DHA_Bla	CARD/ARGannot		1
+DfrA10_Tmt	CARD/ARGannot		1
+DfrA29_Tmt	CARD/ARGannot		1
+DfrB2_Tmt	CARD/ARGannot		1
+DfrB_Tmt	CARD/ARGannot		1
+EreB_MLS	CARD/ARGannot		1
+IMP-1_Bla	CARD/ARGannot		1
+MsrD_MLS	CARD/ARGannot		1
+OXA-48_Bla	CARD/ARGannot		1
+OXA-7_Bla	CARD/ARGannot		1
+OqxA_Flq	CARD/ARGannot		1
+OqxBgb_Flq	CARD/ARGannot		1
+Qnr-A	ResFinder	quinolone	1
+Qnr-A_Flq	CARD/ARGannot		1
+RmtB_AGly	CARD/ARGannot		1
+TetC_Tet	CARD/ARGannot		1
+aac(3)-IVa	ResFinder		1
+aac(6')-Im	ResFinder		1
+aph(2'')-Ib	ResFinder		1
+aph(4)-Ia	ResFinder		1
+aph(6)-Ic	ResFinder		1
+blaIMP	ResFinder	betalactamase	1
+blaMOX	ResFinder	betalactamase	1
+dfrB	ResFinder	trimethoprim	1
+ere(B)	ResFinder		1
+gene	CARD/ARGannot;ResFinder	annotation	1
+mef(A)	ResFinder		1
+msr(D)	ResFinder		1
+oqxA	ResFinder	quinolone	1
+oqxB	ResFinder	quinolone	1
+rmtB	ResFinder	aminoglycosides	1
+tet(C)	ResFinder		1
