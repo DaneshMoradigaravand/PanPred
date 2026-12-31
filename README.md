@@ -115,9 +115,29 @@ docker run --rm -v "$PWD:/data" panpred predict \
 panpred gui
 ```
 
-Drop assemblies onto the page, tick the antibiotics, press **Predict
-resistance**. Everything runs locally: uploads go to a private temporary
-directory and are deleted when the request finishes.
+<p align="center">
+  <img src="docs/images/gui.png" alt="The PanPred interface: a sidebar with numbered steps for input, antibiotics, input checks and options, beside the workflow figure." width="100%">
+</p>
+
+Four ways in: drop assembly FASTA files, paste sequences straight in, upload a
+Roary presence/absence table, or load the **bundled example** of five isolates
+from the paper. Tick the antibiotics, press **Predict resistance**.
+
+<p align="center">
+  <img src="docs/images/gui_results.png" alt="Results: one card per genome and antibiotic, each with the call, the calibrated probability, its 95% interval and a confidence band." width="100%">
+</p>
+
+One card per genome and antibiotic: the call, the probability with its interval,
+the confidence band, and the feature coverage behind it. An amber **?** means
+the evidence does not support a call — which is a result, not a failure. Below
+them are the full table, the genes each genome carries that drove the call, the
+quality control report, and CSV / JSON downloads.
+
+Everything runs locally: the service listens on `127.0.0.1`, uploads go to a
+private temporary directory and are deleted when the request finishes, and the
+page loads nothing from the internet.
+
+**[Interface manual →](docs/GUI.md)**
 
 ### The command line
 
@@ -245,9 +265,11 @@ why these checks run before it.
 
 ## Manual
 
-The full manual is in **[docs/MANUAL.md](docs/MANUAL.md)**: every command and
-option, worked examples with real output, the input file formats, how to read
-the uncertainty, and how to build the installer yourself.
+- **[docs/MANUAL.md](docs/MANUAL.md)** — every command and option, worked
+  examples with real output, the input file formats, how to read the
+  uncertainty, and how to build the installer yourself.
+- **[docs/GUI.md](docs/GUI.md)** — the graphical interface, step by step.
+- **[examples/](examples)** — five isolates from the paper, ready to run.
 
 ---
 
@@ -256,6 +278,7 @@ the uncertainty, and how to build the installer yourself.
 | Path | Contents |
 |---|---|
 | [`test_data/`](test_data) | the 1,936-genome collection from the paper: metadata, accessory genes, population structure, curated inputs |
+| [`examples/`](examples) | five of those isolates, with their measured phenotypes, as a ready-to-run example |
 | [`Rcode/`](Rcode) | R code for the population structure matrix |
 | [`CARD_resistance`](CARD_resistance) | CARD / ARGannot screen of the collection |
 | [`ResFinder_resistance`](ResFinder_resistance) | ResFinder screen of the collection |

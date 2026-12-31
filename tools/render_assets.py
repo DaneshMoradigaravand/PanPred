@@ -55,7 +55,8 @@ def main() -> int:
     largest.save(RESOURCES / "icon.icns", format="ICNS", append_images=images)
     largest.save(RESOURCES / "icon.ico", format="ICO", sizes=[(s, s) for s in ICO_SIZES])
 
-    # The web interface serves the SVG directly.
+    # The web interface serves the SVG directly, and shows the workflow figure
+    # as its banner.
     (STATIC / "icon.svg").write_text(ICON_SVG.read_text())
 
     # Documentation figures.
@@ -64,6 +65,10 @@ def main() -> int:
     for svg in sorted(DOCS.glob("*.svg")):
         cairosvg.svg2png(url=str(svg), write_to=str(svg.with_suffix(".png")), output_width=1240)
         print(f"rendered {svg.with_suffix('.png').relative_to(ROOT)}")
+
+    banner = DOCS / "workflow.png"
+    if banner.is_file():
+        (STATIC / "workflow.png").write_bytes(banner.read_bytes())
 
     print("rendered icon.png, icon.icns, icon.ico and the static assets")
     return 0

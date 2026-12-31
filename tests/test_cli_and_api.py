@@ -251,3 +251,63 @@ def test_api_rejects_a_fasta_without_a_panel(client, assembly_file):
         )
     assert response.status_code == 400
     assert "reference panel" in response.json()["detail"]
+
+
+def test_api_predicts_from_pasted_sequences(client, panel_file, assembly_file):
+    """Sequences pasted into the page take the same path as an upload."""
+    with panel_file.open("rb") as panel:
+        response = client.post(
+            "/api/predict",
+            files={"panel": (panel_file.name, panel)},
+            data={
+                "pasted": assembly_file.read_text(),
+                "qc_mode": "off",
+                "explain": "false",
+            },
+        )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert len(payload["predictions"]) == 1
+    assert payload["predictions"][0]["sample"] == "pasted sequence"
+
+
+def test_api_rejects_pasted_text_that_is_not_fasta(client):
+    response = client.post(
+        "/api/predict", data={"pasted": "ACGTACGTACGT", "qc_mode": "off"}
+    )
+    assert response.status_code == 400
+    assert "FASTA" in response.json()["detail"]
+
+
+def test_api_runs_the_bundled_example(client):
+    from panpred.server.app import example_features
+
+    if example_features() is None:
+        pytest.skip("the bundled example is not present in this checkout")
+    response = client.post("/api/predict", data={"use_example": "true", "qc_mode": "off"})
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    # Five isolates ship with the example.
+    assert len(payload["predictions"]) == 5
+    assert {row["prediction"] for row in payload["predictions"]} <= {"R", "S"}
+
+
+def test_api_status_reports_the_example(client):
+    assert "example_available" in client.get("/api/status").json()
+
+
+def test_qc_summary_counts_each_verdict(client, assembly_file, tmp_path):
+    bad = tmp_path / "tiny.fasta"
+    bad.write_text(">contig\n" + "ACGT" * 500 + "\n")
+    with assembly_file.open("rb") as good_handle, bad.open("rb") as bad_handle:
+        response = client.post(
+            "/api/qc",
+            files=[
+                ("files", (assembly_file.name, good_handle)),
+                ("files", (bad.name, bad_handle)),
+            ],
+        )
+    assert response.status_code == 200
+    summary = response.json()["summary"]
+    assert summary["samples"] == 2
+    assert summary["unusable"] >= 1
