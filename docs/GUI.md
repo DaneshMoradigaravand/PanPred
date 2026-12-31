@@ -21,14 +21,26 @@ interface only; for the command line, the file formats and the method, see the
 ## Starting it
 
 **macOS application.** Download `PanPred-<version>.dmg` from the
-[releases page](https://github.com/DaneshMoradigaravand/PanPred/releases), open
-it, drag PanPred to Applications and launch it. Python and the libraries are
-inside the bundle. The first launch of an unsigned build is blocked by
-Gatekeeper: right-click the app and choose **Open**, or run
+[releases page](https://github.com/DaneshMoradigaravand/PanPred/releases), clear
+the quarantine flag, then open it, drag PanPred to Applications and launch it.
+Python and the libraries are inside the bundle.
+
+```bash
+xattr -cr ~/Downloads/PanPred-1.0.0.dmg
+```
+
+macOS marks everything downloaded from a browser, and because this build is
+unsigned it refuses to open it — usually with *"PanPred is damaged and can't be
+opened"*. Clearing the flag on the disk image before opening it is the simplest
+way through. If you have already dragged the app across, clear it on the app
+instead:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/PanPred.app
 ```
+
+Right-clicking the app and choosing **Open** also works on some versions of
+macOS, but not on all of them, which is why the command is given first.
 
 **From Python.**
 
@@ -281,8 +293,9 @@ pass `--port`.
 against a full pan-genome panel. The progress line in the sidebar says what it
 is doing. For hundreds of genomes, use the command line.
 
-**macOS says the app is damaged.** It is unsigned, not damaged. Right-click and
-choose **Open**, or clear the quarantine flag as shown at the top of this page.
+**macOS says the app is damaged.** It is unsigned, not damaged. Clear the
+quarantine flag as shown at the top of this page — on the `.dmg` before opening
+it, or on the installed app.
 
 **The icon bounces once and nothing happens.** The application could not start
 its own service. It says so in a dialog, and writes the reason to its log:

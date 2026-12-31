@@ -58,8 +58,9 @@ if [[ -n "${PANPRED_CODESIGN_IDENTITY:-}" ]]; then
   codesign --verify --deep --strict --verbose=2 "$APP"
 else
   echo "==> No PANPRED_CODESIGN_IDENTITY set; building an unsigned app."
-  echo "    Users will need to right-click the app and choose Open the first time,"
-  echo "    or run: xattr -dr com.apple.quarantine /Applications/PanPred.app"
+  echo "    Users will need to clear the quarantine flag macOS puts on the download:"
+  echo "      xattr -cr ~/Downloads/$(basename "$DMG")"
+  echo "    or, once installed: xattr -dr com.apple.quarantine /Applications/PanPred.app"
 fi
 
 # --- disk image --------------------------------------------------------------
