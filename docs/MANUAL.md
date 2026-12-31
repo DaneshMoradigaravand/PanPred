@@ -150,22 +150,18 @@ A window opens (or a browser tab, if `pywebview` is not installed) at
 by a local process, uploads go to a private temporary directory, and that
 directory is deleted when the request finishes.
 
-The page has three steps.
-
-1. **Sequence.** Drop one or more assembly FASTA files, or open the disclosure
-   triangle and supply a gene presence/absence table instead.
-2. **Models.** Tick the antibiotics to predict. Each card shows the algorithm,
-   the predictor set, and the held-out accuracy recorded when that model was
-   trained. Under *Reference panel and gene calling* you can upload a panel and
-   change `k` and the containment threshold.
-3. **Quality control.** Choose the strictness, then press **Check quality only**
-   to see the assembly statistics, or **Predict resistance** to run everything.
+The sidebar has four steps — **Input**, **Antibiotics**, **Input checks** and
+**Options** — and two buttons, *Predict resistance* and *Check input only*.
+Input can be uploaded assemblies, pasted FASTA, a gene presence/absence table
+you already have, or the bundled example of five isolates from the paper.
 
 Results appear as one card per genome and antibiotic: the call, the calibrated
 probability with its interval, the confidence band, and the feature coverage.
 Below them are the full table, a per-genome list of the influential genes that
 genome carries, the complete QC report, and buttons to download the predictions
 as CSV or the whole report as JSON.
+
+**Every step and option is documented in [the interface manual](GUI.md).**
 
 Where the app looks for models, in order:
 

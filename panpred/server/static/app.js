@@ -7,7 +7,15 @@
 (function () {
   "use strict";
 
-  var state = { files: [], features: null, panel: null, models: [], selected: [], last: null };
+  var state = {
+    source: "upload",
+    files: [],
+    features: null,
+    panel: null,
+    models: [],
+    selected: [],
+    last: null
+  };
 
   function el(tag, className, text) {
     var node = document.createElement(tag);
@@ -37,17 +45,25 @@
     fetch("/api/status")
       .then(function (r) { return r.json(); })
       .then(function (data) {
-        byId("version").textContent = "v" + data.version;
+        byId("version").textContent = "version " + data.version;
+        if (!data.example_available) {
+          var exampleRadio = document.querySelector('input[name=source][value=example]');
+          if (exampleRadio) {
+            exampleRadio.disabled = true;
+            exampleRadio.parentNode.classList.add("disabled");
+          }
+          byId("example-hint").textContent =
+            "The bundled example is not present in this installation.";
+        }
         state.models = data.models || [];
         renderModels();
         var panelNode = byId("panel-state");
         if (data.panel_present) {
-          panelNode.textContent = "Using the reference panel at " + data.panel;
+          panelNode.textContent = "Using " + data.panel;
           panelNode.className = "panel-state ok";
         } else {
           panelNode.textContent =
-            "No reference panel configured. Upload one below, or predict from a " +
-            "gene presence/absence table instead.";
+            "None configured. Needed only to predict from an assembly.";
           panelNode.className = "panel-state warn";
         }
       })
@@ -63,12 +79,13 @@
     if (!state.models.length) {
       help.textContent =
         "No trained models found. Train one with: panpred train --metadata ... --genes ... --drug CIP --output models/";
-      help.className = "help warn";
+      help.className = "hint warn";
+      byId("toggle-models").hidden = true;
       return;
     }
-    help.textContent =
-      "Choose the antibiotics to predict. Accuracy is the held-out accuracy recorded when the model was trained.";
-    help.className = "help";
+    help.textContent = "Held-out accuracy is shown beside each model.";
+    help.className = "hint";
+    byId("toggle-models").hidden = false;
     state.models.forEach(function (model) {
       var card = el("label", "modelcard");
       var box = el("input");
@@ -81,8 +98,7 @@
       body.appendChild(el("strong", null, model.drug + " \u2014 " + model.drug_name));
       var meta = el("span", "modelcard-meta");
       var bits = [model.model, model.input_model];
-      if (model.accuracy) bits.push("accuracy " + Number(model.accuracy).toFixed(2));
-      if (model.n_features) bits.push(model.n_features.toLocaleString() + " features");
+      if (model.accuracy) bits.push(Number(model.accuracy).toFixed(2));
       meta.textContent = bits.join(" \u00b7 ");
       body.appendChild(meta);
       card.appendChild(body);
@@ -124,6 +140,35 @@
     setStatus("");
   }
 
+  function wireSources() {
+    var radios = document.querySelectorAll('input[name=source]');
+    Array.prototype.forEach.call(radios, function (radio) {
+      radio.addEventListener("change", function () {
+        state.source = radio.value;
+        Array.prototype.forEach.call(
+          document.querySelectorAll(".source-panel"),
+          function (node) { node.hidden = node.getAttribute("data-source") !== radio.value; }
+        );
+        setStatus("");
+      });
+    });
+
+    byId("kmer").addEventListener("input", function (e) {
+      byId("kmer-value").textContent = e.target.value;
+    });
+    byId("threshold").addEventListener("input", function (e) {
+      byId("threshold-value").textContent = Number(e.target.value).toFixed(2);
+    });
+
+    byId("toggle-models").addEventListener("click", function () {
+      var boxes = document.querySelectorAll("#models input[type=checkbox]");
+      var anyChecked = Array.prototype.some.call(boxes, function (b) { return b.checked; });
+      Array.prototype.forEach.call(boxes, function (b) { b.checked = !anyChecked; });
+      byId("toggle-models").textContent = anyChecked ? "select all" : "select none";
+      readSelection();
+    });
+  }
+
   function wireDropzone() {
     var zone = byId("dropzone");
     var input = byId("fasta");
@@ -156,19 +201,47 @@
   }
 
   /* ------------------------------------------------------------- requests */
+  function qcMode() {
+    if (!byId("qc-on").checked) return "off";
+    return byId("qc-strict").checked ? "strict" : "normal";
+  }
+
   function buildForm() {
     var form = new FormData();
-    state.files.forEach(function (file) { form.append("files", file, file.name); });
-    if (state.features) form.append("features", state.features, state.features.name);
+    if (state.source === "upload") {
+      state.files.forEach(function (file) { form.append("files", file, file.name); });
+    } else if (state.source === "paste") {
+      form.append("pasted", byId("pasted").value);
+    } else if (state.source === "features" && state.features) {
+      form.append("features", state.features, state.features.name);
+    } else if (state.source === "example") {
+      form.append("use_example", "true");
+    }
     if (state.panel) form.append("panel", state.panel, state.panel.name);
     form.append("models", state.selected.join(","));
     form.append("kmer", byId("kmer").value || "31");
     form.append("threshold", byId("threshold").value || "0.8");
     form.append("year", byId("year").value || "");
-    form.append("qc_mode", byId("qc-mode").value);
+    form.append("qc_mode", qcMode());
     form.append("force", byId("force").checked ? "true" : "false");
-    form.append("explain", "true");
+    form.append("explain", byId("explain").checked ? "true" : "false");
     return form;
+  }
+
+  function describeInput() {
+    if (state.source === "upload") {
+      return state.files.length ? null : "Add at least one assembly file.";
+    }
+    if (state.source === "paste") {
+      var text = byId("pasted").value.trim();
+      if (!text) return "Paste at least one FASTA record.";
+      if (text.charAt(0) !== ">") return "Pasted text must start with a '>' header line.";
+      return null;
+    }
+    if (state.source === "features") {
+      return state.features ? null : "Choose a gene presence/absence table.";
+    }
+    return null;
   }
 
   function busy(isBusy) {
@@ -194,8 +267,9 @@
   }
 
   function onPredict() {
-    if (!state.files.length && !state.features) {
-      setStatus("Add at least one assembly, or a gene presence/absence table.", "error");
+    var problem = describeInput();
+    if (problem) {
+      setStatus(problem, "error");
       return;
     }
     if (!state.selected.length) {
@@ -211,28 +285,47 @@
   }
 
   function onQc() {
-    if (!state.files.length) {
-      setStatus("Add at least one assembly to check.", "error");
+    if (state.source !== "upload" || !state.files.length) {
+      setStatus("The input check applies to uploaded assemblies.", "error");
       return;
     }
     var form = new FormData();
     state.files.forEach(function (file) { form.append("files", file, file.name); });
     setStatus("Checking assemblies\u2026", "working");
     post("/api/qc", form, function (data) {
-      setStatus("Quality control finished: " + data.status + ".", data.status === "fail" ? "error" : "ok");
-      byId("results").hidden = false;
-      byId("result-notes").textContent = "";
-      byId("result-cards").textContent = "";
-      byId("result-table").textContent = "";
-      byId("result-explain").textContent = "";
+      setStatus("Input check finished: " + data.status + ".", data.status === "fail" ? "error" : "ok");
+      byId("empty").hidden = true;
+      byId("results").hidden = true;
+      byId("qc-section").hidden = false;
+      renderTiles(data.summary);
       renderQc(data.reports);
-      byId("results").scrollIntoView({ behavior: "smooth", block: "start" });
+      byId("qc-section").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  function renderTiles(summary) {
+    var container = byId("qc-tiles");
+    container.textContent = "";
+    if (!summary) return;
+    [
+      ["Samples", summary.samples, ""],
+      ["Usable", summary.usable, "ok"],
+      ["With warnings", summary.with_warnings, "warn"],
+      ["Unusable", summary.unusable, "fail"]
+    ].forEach(function (entry) {
+      var tile = el("div", "tile " + entry[2]);
+      tile.appendChild(el("div", "tile-label", entry[0]));
+      tile.appendChild(el("div", "tile-value", entry[1]));
+      container.appendChild(tile);
     });
   }
 
   /* -------------------------------------------------------------- results */
   function renderResults(data) {
+    byId("empty").hidden = true;
     byId("results").hidden = false;
+    byId("qc-section").hidden = !(data.qc && data.qc.length);
+    renderTiles(data.qc_summary);
 
     var notes = byId("result-notes");
     notes.textContent = "";
@@ -400,6 +493,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    wireSources();
     wireDropzone();
     wireButtons();
     loadStatus();

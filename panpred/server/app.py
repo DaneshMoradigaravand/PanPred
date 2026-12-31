@@ -103,6 +103,7 @@ def create_app(
             "panel": str(panel_path) if panel_path else None,
             "panel_present": bool(panel_path and Path(panel_path).is_file()),
             "amr_catalogue_genes": catalogue_size(),
+            "example_available": example_features() is not None,
             "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
         }
 
@@ -117,7 +118,7 @@ def create_app(
                 except PanPredError as exc:
                     raise HTTPException(status_code=400, detail=str(exc)) from exc
                 reports.append(qc_module.check_assembly(records, sample=name).to_dict())
-        return {"status": _worst(reports), "reports": reports}
+        return {"status": _worst(reports), "summary": _qc_summary(reports), "reports": reports}
 
     @app.post("/api/predict")
     async def run_predict(
@@ -125,6 +126,8 @@ def create_app(
         features: UploadFile | None = File(default=None),
         panel: UploadFile | None = File(default=None),
         models: str = Form(default=""),
+        pasted: str = Form(default=""),
+        use_example: bool = Form(default=False),
         year: str = Form(default=""),
         threshold: float = Form(default=0.8),
         kmer: int = Form(default=31),
@@ -155,7 +158,35 @@ def create_app(
             fasta_paths = [
                 lookup[f.filename] for f in (files or []) if f.filename in lookup
             ]
+            sample_names = [f.filename for f in (files or []) if f.filename in lookup]
+
+            # Sequences pasted into the page are written to the same private
+            # temporary directory as an upload, so they take exactly the same
+            # code path from here on.
+            if pasted.strip():
+                if not pasted.lstrip().startswith(">"):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            "Pasted text must be FASTA: a '>' header line followed "
+                            "by sequence."
+                        ),
+                    )
+                pasted_path = Path(staged[0][1]).parent / "pasted.fasta" if staged else None
+                if pasted_path is None:
+                    pasted_path = Path(tempfile.mkdtemp(prefix="panpred-paste-")) / "pasted.fasta"
+                pasted_path.write_text(pasted)
+                fasta_paths.append(pasted_path)
+                sample_names.append("pasted sequence")
+
             feature_path = lookup.get(features.filename) if features is not None else None
+            if use_example and feature_path is None and not fasta_paths:
+                feature_path = example_features()
+                if feature_path is None:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="The bundled example is not present in this installation.",
+                    )
             panel_path = lookup.get(panel.filename) if panel is not None else state["panel"]
 
             try:
@@ -170,7 +201,7 @@ def create_app(
                     qc_mode=qc_mode,
                     force=bool(force),
                     explain_samples_flag=bool(explain),
-                    sample_names=[f.filename for f in (files or []) if f.filename in lookup] or None,
+                    sample_names=sample_names or None,
                 )
             except PanPredError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -180,6 +211,7 @@ def create_app(
             "feature_reports": outcome.reports,
             "assemblies": outcome.assemblies,
             "qc": outcome.qc,
+            "qc_summary": _qc_summary(outcome.qc),
             "skipped": outcome.skipped,
             "explanations": outcome.explanations,
             "notes": outcome.notes,
@@ -225,6 +257,21 @@ def create_app(
     return app
 
 
+def example_features() -> Path | None:
+    """The bundled example table, wherever this copy of PanPred is installed."""
+    candidates = [
+        Path(__file__).resolve().parent.parent.parent / "examples" / "example_gene_presence_absence.csv",
+        Path.cwd() / "examples" / "example_gene_presence_absence.csv",
+    ]
+    frozen = os.environ.get("PANPRED_EXAMPLE_DIR")
+    if frozen:
+        candidates.insert(0, Path(frozen) / "example_gene_presence_absence.csv")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _default_panel() -> Path | None:
     env = os.environ.get("PANPRED_PANEL")
     if env and Path(env).is_file():
@@ -233,6 +280,17 @@ def _default_panel() -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def _qc_summary(reports: list[dict]) -> dict:
+    """Counts for the tiles at the top of the results pane."""
+    statuses = [r.get("status", "pass") for r in reports]
+    return {
+        "samples": len(statuses),
+        "usable": sum(1 for s in statuses if s == "pass"),
+        "with_warnings": sum(1 for s in statuses if s == "warn"),
+        "unusable": sum(1 for s in statuses if s == "fail"),
+    }
 
 
 def _worst(reports: list[dict]) -> str:

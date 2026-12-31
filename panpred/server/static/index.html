@@ -8,100 +8,134 @@
 <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
-<header class="masthead">
-  <img class="logo" src="/assets/icon.svg" alt="">
-  <div class="masthead-text">
-    <h1>PanPred</h1>
-    <p>Antibiotic resistance prediction for <i>Escherichia coli</i> from pan-genome data</p>
+
+<aside class="sidebar">
+  <div class="brand">
+    <img class="logo" src="/assets/icon.svg" alt="">
+    <div>
+      <h1>PanPred</h1>
+      <p class="version" id="version">&nbsp;</p>
+    </div>
   </div>
-  <div class="masthead-meta" id="version"></div>
-</header>
+
+  <section class="step">
+    <h2>1. Input</h2>
+    <label class="radio"><input type="radio" name="source" value="upload" checked> Upload assemblies</label>
+    <label class="radio"><input type="radio" name="source" value="paste"> Paste sequences</label>
+    <label class="radio"><input type="radio" name="source" value="features"> Gene presence/absence table</label>
+    <label class="radio"><input type="radio" name="source" value="example"> Bundled example</label>
+
+    <div class="source-panel" data-source="upload">
+      <div id="dropzone" class="dropzone" tabindex="0" role="button"
+           aria-label="Choose assembly FASTA files or drop them here">
+        <svg viewBox="0 0 48 48" class="dropicon" aria-hidden="true">
+          <path d="M24 32V10m0 0l-8 8m8-8l8 8" fill="none" stroke="currentColor" stroke-width="3"
+                stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M8 32v4a4 4 0 004 4h24a4 4 0 004-4v-4" fill="none" stroke="currentColor"
+                stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <p class="dropzone-title">Drop FASTA files</p>
+        <p class="dropzone-hint">or click to choose &mdash; .fasta, .fa, .fna, gzip accepted</p>
+        <input type="file" id="fasta" multiple accept=".fa,.fas,.fasta,.fna,.ffn,.gz" hidden>
+      </div>
+      <ul class="filelist" id="filelist"></ul>
+    </div>
+
+    <div class="source-panel" data-source="paste" hidden>
+      <textarea id="pasted" rows="7" spellcheck="false"
+                placeholder="&gt;my_isolate&#10;ATGCGT..."></textarea>
+      <p class="hint">One or more FASTA records, pasted straight in.</p>
+    </div>
+
+    <div class="source-panel" data-source="features" hidden>
+      <input type="file" id="features" accept=".csv,.tsv,.Rtab,.txt">
+      <p class="hint">
+        Roary output you have already: <code>gene_presence_absence.Rtab</code>, its
+        <code>.csv</code>, or an isolates &times; genes 0/1 table. No reference panel needed.
+      </p>
+    </div>
+
+    <div class="source-panel" data-source="example" hidden>
+      <p class="hint" id="example-hint">
+        Five isolates from the collection in the paper, as a gene presence/absence table.
+        Their measured phenotypes are in <code>examples/example_known_phenotypes.csv</code>.
+      </p>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2>2. Antibiotics</h2>
+    <p class="hint" id="model-help">Loading models&hellip;</p>
+    <div id="models" class="modellist"></div>
+    <button id="toggle-models" class="link" type="button" hidden>select none</button>
+  </section>
+
+  <section class="step">
+    <h2>3. Input checks</h2>
+    <label class="check"><input type="checkbox" id="qc-on" checked> Check the input before predicting</label>
+    <label class="check"><input type="checkbox" id="qc-strict"> Treat warnings as failures</label>
+    <label class="check"><input type="checkbox" id="force"> Predict anyway for samples that fail</label>
+  </section>
+
+  <section class="step">
+    <h2>4. Options</h2>
+    <label>Reference panel (FASTA)
+      <input type="file" id="panel" accept=".fa,.fasta,.fna,.gz">
+    </label>
+    <p class="panel-state" id="panel-state">&nbsp;</p>
+    <label>k-mer length <span class="value" id="kmer-value">31</span>
+      <input type="range" id="kmer" min="15" max="51" step="2" value="31">
+    </label>
+    <label>Containment threshold <span class="value" id="threshold-value">0.80</span>
+      <input type="range" id="threshold" min="0.1" max="1" step="0.05" value="0.8">
+    </label>
+    <label>Year of isolation
+      <input type="number" id="year" placeholder="only if the model uses it" min="1900" max="2100">
+    </label>
+    <label class="check"><input type="checkbox" id="explain" checked> Report influential genes per genome</label>
+  </section>
+
+  <div class="sidebar-actions">
+    <button id="btn-predict" class="primary">Predict resistance</button>
+    <button id="btn-qc" class="secondary">Check input only</button>
+  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+</aside>
 
 <main>
-  <section class="panel" id="step-upload">
-    <h2><span class="step">1</span> Sequence</h2>
-    <div id="dropzone" class="dropzone" tabindex="0" role="button"
-         aria-label="Choose assembly FASTA files or drop them here">
-      <svg viewBox="0 0 48 48" class="dropicon" aria-hidden="true">
-        <path d="M24 32V10m0 0l-8 8m8-8l8 8" fill="none" stroke="currentColor" stroke-width="3"
-              stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M8 32v4a4 4 0 004 4h24a4 4 0 004-4v-4" fill="none" stroke="currentColor"
-              stroke-width="3" stroke-linecap="round"/>
-      </svg>
-      <p class="dropzone-title">Drop assembly FASTA files here</p>
-      <p class="dropzone-hint">or click to choose &mdash; .fasta, .fa, .fna, optionally gzipped</p>
-      <input type="file" id="fasta" multiple accept=".fa,.fas,.fasta,.fna,.ffn,.gz" hidden>
-    </div>
-    <ul class="filelist" id="filelist"></ul>
+  <img class="banner" src="/assets/workflow.png"
+       alt="The PanPred workflow: quality control, gene calling, prediction with an uncertainty interval, and explanation.">
 
-    <details class="advanced">
-      <summary>Already have a gene presence/absence table?</summary>
-      <p class="help">
-        If you have run Roary yourself, upload the presence/absence table instead of an
-        assembly. No reference panel is needed and no gene calling is done.
-      </p>
-      <input type="file" id="features" accept=".csv,.tsv,.Rtab,.txt">
-    </details>
-  </section>
-
-  <section class="panel" id="step-model">
-    <h2><span class="step">2</span> Models</h2>
-    <p class="help" id="model-help">Loading models&hellip;</p>
-    <div id="models" class="modelgrid"></div>
-
-    <details class="advanced">
-      <summary>Reference panel and gene calling</summary>
-      <p class="help">
-        To predict from an assembly, PanPred needs one representative sequence per gene
-        cluster &mdash; Roary&rsquo;s <code>pan_genome_reference.fa</code>. A cluster counts as
-        present when at least the containment threshold of its k-mers appear in the assembly.
-      </p>
-      <p class="panel-state" id="panel-state"></p>
-      <label>Reference panel (FASTA)
-        <input type="file" id="panel" accept=".fa,.fasta,.fna,.gz">
-      </label>
-      <div class="row">
-        <label>k-mer length
-          <input type="number" id="kmer" value="31" min="15" max="63" step="2">
-        </label>
-        <label>Containment threshold
-          <input type="number" id="threshold" value="0.8" min="0.1" max="1" step="0.05">
-        </label>
-        <label>Year of isolation
-          <input type="number" id="year" placeholder="e.g. 2015" min="1900" max="2100">
-        </label>
-      </div>
-    </details>
-  </section>
-
-  <section class="panel" id="step-qc">
-    <h2><span class="step">3</span> Quality control</h2>
-    <div class="row">
-      <label>Strictness
-        <select id="qc-mode">
-          <option value="normal" selected>Normal &mdash; refuse failures, warn otherwise</option>
-          <option value="strict">Strict &mdash; refuse warnings too</option>
-          <option value="off">Off &mdash; run no checks</option>
-        </select>
-      </label>
-      <label class="checkbox">
-        <input type="checkbox" id="force"> Predict anyway for samples that fail
-      </label>
-    </div>
-    <p class="help">
-      Checks assembly size, GC content, contig count, N50 and ambiguous bases against what an
-      <i>E.&nbsp;coli</i> assembly should look like. A prediction from a contaminated or
-      wrong-species assembly is meaningless rather than merely uncertain.
+  <header class="intro">
+    <h2>Antibiotic resistance from the accessory genome</h2>
+    <p>
+      Predicts resistance in <i>Escherichia coli</i> from the accessory gene content of an
+      assembly, and says how certain each call is. Method:
+      <a href="https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1006258"
+         target="_blank" rel="noopener">Moradigaravand <i>et al.</i>, PLoS Computational Biology 2018</a>.
     </p>
-    <div class="actions">
-      <button id="btn-qc" class="secondary">Check quality only</button>
-      <button id="btn-predict" class="primary">Predict resistance</button>
-    </div>
-    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="caveat">
+      A research tool, not a diagnostic. Confirm every call by susceptibility testing.
+    </p>
+  </header>
+
+  <section id="empty" class="placeholder">
+    <p>Choose an input on the left and press <b>Predict resistance</b>.</p>
   </section>
 
-  <section class="panel results" id="results" hidden>
-    <h2>Results</h2>
+  <section id="qc-section" hidden>
+    <h3>Input quality check</h3>
+    <div class="tiles" id="qc-tiles"></div>
+    <p class="hint">
+      Assemblies are checked against what an <i>E.&nbsp;coli</i> genome should look like:
+      size, GC content, contiguity, N50, ambiguous bases and gene call rate. Flagged samples
+      are still predicted unless you ask for them to be skipped.
+    </p>
+    <div id="result-qc"></div>
+  </section>
+
+  <section id="results" hidden>
+    <h3>Predictions</h3>
     <div id="result-notes" class="notes"></div>
     <div id="result-cards" class="cards"></div>
     <div class="table-wrap"><table id="result-table"></table></div>
@@ -110,24 +144,6 @@
       <button id="btn-json" class="secondary">Download full report (JSON)</button>
     </div>
     <div id="result-explain"></div>
-    <div id="result-qc"></div>
-  </section>
-
-  <section class="panel" id="about">
-    <h2>About these predictions</h2>
-    <p>
-      PanPred predicts a resistance phenotype statistically, from the accessory gene content of
-      a genome. It does not report which determinant causes resistance, and a confident
-      probability is not a clinical result. Treat every call as a research observation to be
-      confirmed by susceptibility testing.
-    </p>
-    <p class="cite">
-      Moradigaravand D, Palm M, Farewell A, Mustonen V, Warringer J, Parts L.
-      <i>Prediction of antibiotic resistance in Escherichia coli from large-scale pan-genome data.</i>
-      PLoS Computational Biology 14(12): e1006258 (2018).
-      <a href="https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1006258"
-         target="_blank" rel="noopener">Read the paper</a>
-    </p>
   </section>
 </main>
 
