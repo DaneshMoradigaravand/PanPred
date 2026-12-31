@@ -95,9 +95,17 @@ def _sequence(seed: int, length: int) -> str:
 
 @pytest.fixture(scope="session")
 def gene_sequences() -> dict[str, str]:
-    """One representative sequence per gene cluster in the synthetic collection."""
+    """One representative sequence per gene cluster in the synthetic collection.
+
+    Seeds come from the gene's position in the list, not from ``hash()``:
+    string hashing is randomised per process, so two genes could be handed the
+    same seed and therefore the same sequence, which made the gene-calling test
+    fail on whichever run happened to collide.
+    """
     genes = [f"group_{i}" for i in range(N_GENES - 4)] + ["blaTEM", "dfrA", "gyrA", "yeiU"]
-    return {gene: _sequence(hash(gene) % 10_000, 900) for gene in genes}
+    sequences = {gene: _sequence(index, 900) for index, gene in enumerate(genes)}
+    assert len(set(sequences.values())) == len(genes), "gene sequences must be distinct"
+    return sequences
 
 
 @pytest.fixture()
@@ -105,8 +113,8 @@ def panel_file(gene_sequences, tmp_path):
     """A reference panel FASTA, as Roary's pan_genome_reference.fa would be."""
     path = tmp_path / "pan_genome_reference.fa"
     with path.open("w") as handle:
-        for name, sequence in gene_sequences.items():
-            handle.write(f">SAMPLE_{abs(hash(name)) % 99999:05d} {name}\n")
+        for index, (name, sequence) in enumerate(gene_sequences.items()):
+            handle.write(f">SAMPLE_{index:05d} {name}\n")
             for i in range(0, len(sequence), 70):
                 handle.write(sequence[i : i + 70] + "\n")
     return path
