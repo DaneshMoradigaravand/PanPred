@@ -26,8 +26,10 @@
     <label class="radio"><input type="radio" name="source" value="example"> Bundled example</label>
 
     <div class="source-panel" data-source="upload">
-      <div id="dropzone" class="dropzone" tabindex="0" role="button"
-           aria-label="Choose assembly FASTA files or drop them here">
+      <!-- A label, and a real file input laid over the whole area rather than
+           hidden: the native window ignores a file dialog opened by script, so
+           the click has to land on the input itself. -->
+      <label id="dropzone" class="dropzone" for="fasta">
         <svg viewBox="0 0 48 48" class="dropicon" aria-hidden="true">
           <path d="M24 32V10m0 0l-8 8m8-8l8 8" fill="none" stroke="currentColor" stroke-width="3"
                 stroke-linecap="round" stroke-linejoin="round"/>
@@ -36,8 +38,10 @@
         </svg>
         <p class="dropzone-title">Drop FASTA files</p>
         <p class="dropzone-hint">or click to choose &mdash; .fasta, .fa, .fna, gzip accepted</p>
-        <input type="file" id="fasta" multiple accept=".fa,.fas,.fasta,.fna,.ffn,.gz" hidden>
-      </div>
+        <input type="file" id="fasta" class="dropinput" multiple
+               accept=".fa,.fas,.fasta,.fna,.ffn,.gz"
+               aria-label="Choose assembly FASTA files or drop them here">
+      </label>
       <ul class="filelist" id="filelist"></ul>
     </div>
 

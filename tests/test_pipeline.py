@@ -11,6 +11,7 @@ from panpred import data, workflow
 from panpred.bundle import ModelBundle
 from panpred.errors import InputError
 from panpred.features import FeatureSpace, align_features, build_matrix
+from panpred.models import MODELS, train
 
 
 # ------------------------------------------------------------------- data
@@ -192,3 +193,24 @@ def test_lineage_markers_are_identified(collection, trained, collection_files):
     marked = [e for e in entries.values() if e.get("lineage_marker")]
     assert marked, "no feature was flagged as lineage-associated"
     assert report["lineage_column"] == "cutoff_2"
+
+
+@pytest.mark.parametrize("algorithm", sorted(MODELS))
+def test_every_algorithm_trains_and_predicts(collection, algorithm):
+    """Each algorithm PanPred offers must actually fit on the version of
+    scikit-learn that is installed.
+
+    Nothing exercised ``lr`` before, and scikit-learn 1.10 removed
+    ``penalty`` and ``n_jobs`` from LogisticRegression, so ``panpred train
+    --model lr`` raised a TypeError while every test still passed.
+    """
+    matrix = build_matrix(
+        input_model="G",
+        labels=data.phenotype_series(collection["metadata"], "CIP"),
+        genes=collection["genes"],
+    )
+    params = {"n_estimators": 20} if algorithm in ("rf", "gb") else {}
+    result = train(matrix.X, matrix.y, model=algorithm, test_size=0.3, **params)
+    probabilities = result.pipeline.predict_proba(matrix.X.to_numpy(dtype="float32"))[:, 1]
+    assert result.metrics["accuracy"] > 0.5
+    assert ((probabilities >= 0.0) & (probabilities <= 1.0)).all()

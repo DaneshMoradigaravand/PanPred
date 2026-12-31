@@ -17,6 +17,7 @@ Two things differ from PanPred 0.1 on purpose:
 
 from __future__ import annotations
 
+import inspect
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -59,14 +60,23 @@ def _build_lr(*, penalty_c: float = 1.0, max_iter: int = 2000, **_: Any):
             "The L2 penalty (-g/--penalty) must be greater than 0; it is the "
             "inverse regularisation strength C of the logistic regression."
         )
-    return LogisticRegression(
-        penalty="l2",
-        solver="lbfgs",
-        C=penalty_c,
-        max_iter=max_iter,
-        class_weight="balanced",
-        n_jobs=None,
-    )
+    # scikit-learn 1.10 removed ``penalty`` and ``n_jobs`` from
+    # LogisticRegression and deprecated ``C`` in favour of ``alpha = 1 / C``,
+    # so the arguments are chosen from the signature rather than hard-coded.
+    # Both spellings mean the same model: L2-penalised logistic regression.
+    accepted = inspect.signature(LogisticRegression.__init__).parameters
+    params: dict[str, Any] = {
+        "solver": "lbfgs",
+        "max_iter": int(max_iter),
+        "class_weight": "balanced",
+    }
+    if "penalty" in accepted:
+        params["penalty"] = "l2"
+        params["C"] = float(penalty_c)
+    else:
+        params["l1_ratio"] = 0.0  # a pure L2 penalty
+        params["alpha"] = 1.0 / float(penalty_c)
+    return LogisticRegression(**params)
 
 
 def _build_rf(*, n_estimators: int = 500, max_features: str | float = "sqrt", **_: Any):
