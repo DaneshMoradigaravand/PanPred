@@ -777,6 +777,13 @@ support every pipeline. The report always names the method it actually used;
 **macOS says the app is damaged.** It is unsigned. Right-click the app and
 choose Open, or `xattr -dr com.apple.quarantine /Applications/PanPred.app`.
 
+**The app starts and quits, or the window never appears.** It could not start
+its own service. The reason is in `~/Library/Logs/PanPred/panpred.log` on macOS,
+`%LOCALAPPDATA%\PanPred\panpred.log` on Windows and
+`~/.local/state/panpred/panpred.log` on Linux; `PANPRED_LOG_FILE` moves it.
+`PANPRED_HEADLESS=1` starts the service without a window or browser, which is
+useful for checking that part on its own.
+
 ---
 
 ## Upgrading from PanPred 0.1

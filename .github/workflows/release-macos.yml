@@ -34,12 +34,63 @@ jobs:
           PANPRED_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
         run: ./packaging/build_macos_dmg.sh
 
-      - name: Check the app launches
+      # Installed the way a user installs it, and run from /Applications rather
+      # than from the build directory: a bundle that depends on anything left
+      # behind in the workspace works in place and fails everywhere else, so
+      # testing it in place is the one arrangement that cannot catch it.
+      - name: Install the app the way a user would
         run: |
           set -euo pipefail
           hdiutil attach dist/PanPred-*.dmg -mountpoint /Volumes/PanPredCheck -nobrowse
           test -x "/Volumes/PanPredCheck/PanPred.app/Contents/MacOS/PanPred"
+          rm -rf /Applications/PanPred.app
+          cp -R "/Volumes/PanPredCheck/PanPred.app" /Applications/
           hdiutil detach /Volumes/PanPredCheck
+          test -x /Applications/PanPred.app/Contents/MacOS/PanPred
+
+      - name: Check the installed app serves the interface
+        env:
+          PANPRED_HEADLESS: "1"
+          PANPRED_PORT: "8711"
+          PANPRED_LOG_FILE: ${{ runner.temp }}/panpred.log
+        run: |
+          set -uo pipefail
+          cd /   # nothing from the build directory is on the path any more
+          /Applications/PanPred.app/Contents/MacOS/PanPred &
+          app=$!
+          ready=""
+          for _ in $(seq 1 60); do
+            if curl -fsS --max-time 5 http://127.0.0.1:8711/api/status -o "$RUNNER_TEMP/status.json"; then
+              ready=yes
+              break
+            fi
+            if ! kill -0 "$app" 2>/dev/null; then
+              echo "::error::The app exited before it served anything."
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS --max-time 10 http://127.0.0.1:8711/ -o "$RUNNER_TEMP/index.html" || ready=""
+          kill "$app" 2>/dev/null || true
+          wait "$app" 2>/dev/null || true
+          echo "--- log ---"
+          cat "$PANPRED_LOG_FILE" 2>/dev/null || echo "(the app wrote no log)"
+          if [ -z "$ready" ]; then
+            echo "::error::The installed app did not serve http://127.0.0.1:8711/."
+            exit 1
+          fi
+          echo "--- /api/status ---"
+          cat "$RUNNER_TEMP/status.json"
+          grep -q "PanPred" "$RUNNER_TEMP/index.html"
+          python3 -c "import json,os,sys; d=json.load(open(os.environ['RUNNER_TEMP']+'/status.json')); print('version', d['version'], 'models', len(d.get('models', []))); sys.exit(0 if d.get('version') else 1)"
+
+      - name: Keep the log when the check fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PanPred-launch-log
+          path: ${{ runner.temp }}/panpred.log
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:

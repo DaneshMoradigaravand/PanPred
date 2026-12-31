@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 
+import httpx
 import pytest
 
+from panpred import gui
 from panpred.cli import main
 
 
@@ -311,3 +315,68 @@ def test_qc_summary_counts_each_verdict(client, assembly_file, tmp_path):
     summary = response.json()["summary"]
     assert summary["samples"] == 2
     assert summary["unusable"] >= 1
+
+
+# --- launching the application -------------------------------------------------
+
+
+def test_log_file_follows_the_environment(monkeypatch, tmp_path):
+    monkeypatch.setenv("PANPRED_LOG_FILE", str(tmp_path / "nested" / "panpred.log"))
+    assert gui.log_file() == tmp_path / "nested" / "panpred.log"
+    assert gui.start_logging() == tmp_path / "nested" / "panpred.log"
+    assert (tmp_path / "nested").is_dir()
+
+
+def test_log_file_defaults_to_a_platform_location(monkeypatch):
+    monkeypatch.delenv("PANPRED_LOG_FILE", raising=False)
+    assert gui.log_file().name == "panpred.log"
+    assert gui.log_file().is_absolute()
+
+
+def test_readiness_gives_up_when_the_server_thread_has_died():
+    """The whole point of the check: no waiting out a timeout on a dead server."""
+    started = time.monotonic()
+    ready = gui.wait_until_ready("127.0.0.1", 59999, timeout=30.0, alive=lambda: False)
+    assert ready is False
+    assert time.monotonic() - started < 5.0, "it waited rather than noticing the dead thread"
+
+
+def test_a_server_that_cannot_start_is_reported_and_logged(monkeypatch, tmp_path, capsys):
+    """A windowed bundle has nowhere to print to, so the failure must reach the log."""
+    import uvicorn
+
+    monkeypatch.setenv("PANPRED_LOG_FILE", str(tmp_path / "panpred.log"))
+
+    def explode(self):  # noqa: ANN001, ANN202 - stands in for uvicorn's own run
+        raise RuntimeError("port already bound by something else")
+
+    monkeypatch.setattr(uvicorn.Server, "run", explode)
+    code = gui.launch(port=0, open_browser=False, native=False, headless=True)
+
+    assert code == 1
+    message = capsys.readouterr().err
+    assert "could not start" in message
+    assert str(tmp_path / "panpred.log") in message
+    logged = (tmp_path / "panpred.log").read_text(encoding="utf-8")
+    assert "port already bound by something else" in logged
+
+
+def test_headless_launch_serves_the_interface(tmp_path):
+    """What the installer test checks on macOS, checked here against the module."""
+    port = gui.find_free_port("127.0.0.1", 0)
+    result: dict[str, int] = {}
+    thread = threading.Thread(
+        target=lambda: result.update(
+            code=gui.launch(port=port, open_browser=False, native=False, headless=True)
+        ),
+        daemon=True,
+    )
+    thread.start()
+    assert gui.wait_until_ready("127.0.0.1", port, timeout=30.0), "the server never answered"
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as client:
+        status = client.get("/api/status")
+        page = client.get("/")
+    assert status.status_code == 200
+    assert "version" in status.json()
+    assert page.status_code == 200
+    assert "PanPred" in page.text

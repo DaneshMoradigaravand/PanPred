@@ -283,3 +283,22 @@ is doing. For hundreds of genomes, use the command line.
 
 **macOS says the app is damaged.** It is unsigned, not damaged. Right-click and
 choose **Open**, or clear the quarantine flag as shown at the top of this page.
+
+**The icon bounces once and nothing happens.** The application could not start
+its own service. It says so in a dialog, and writes the reason to its log:
+
+| | |
+| --- | --- |
+| macOS | `~/Library/Logs/PanPred/panpred.log` |
+| Windows | `%LOCALAPPDATA%\PanPred\panpred.log` |
+| Linux | `~/.local/state/panpred/panpred.log` |
+
+`PANPRED_LOG_FILE` puts it somewhere else. The last few lines name the port and
+the error; send them along if you report the problem. The same log is written
+when the app starts normally, so it is also the place to look for which models
+it loaded.
+
+**Running it without a window.** `PANPRED_HEADLESS=1` starts the service and
+leaves it running without opening a window or a browser, which is how the
+installer is tested and how you would run the app on a machine you reach over
+SSH. `PANPRED_PORT` pins the port.
