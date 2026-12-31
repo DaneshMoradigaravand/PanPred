@@ -25,6 +25,12 @@ datas = [
     (str(PACKAGE / "resources"), "panpred/resources"),
 ]
 
+# The interface offers a bundled example, so the example has to be bundled:
+# without this the app ships with that option greyed out.
+EXAMPLES = ROOT / "examples"
+if EXAMPLES.is_dir():
+    datas.append((str(EXAMPLES), "examples"))
+
 if PAYLOAD.is_dir():
     for child in sorted(PAYLOAD.iterdir()):
         if child.is_dir():

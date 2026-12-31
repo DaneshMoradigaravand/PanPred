@@ -83,11 +83,17 @@ PanPred is that method, packaged so it can be used on a genome of your own:
 ### macOS application
 
 Download the `.dmg` from the [releases page](https://github.com/DaneshMoradigaravand/PanPred/releases),
-open it, drag PanPred to Applications. No Python required.
+clear the quarantine flag macOS puts on anything downloaded, then open it and
+drag PanPred to Applications. No Python required.
 
-> The first launch of an unsigned build is blocked by Gatekeeper: right-click the
-> app and choose **Open**, or run
-> `xattr -dr com.apple.quarantine /Applications/PanPred.app`.
+```bash
+xattr -cr ~/Downloads/PanPred-1.0.0.dmg
+```
+
+> Without that step an unsigned build is blocked by Gatekeeper, usually with
+> *"PanPred is damaged and can't be opened"* — it is not damaged, only
+> unsigned. If you have already installed it, the same flag can be cleared on
+> the app instead: `xattr -dr com.apple.quarantine /Applications/PanPred.app`.
 
 ### pip
 

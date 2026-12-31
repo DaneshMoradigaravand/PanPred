@@ -64,9 +64,18 @@ and for the alternative if you do not have one.
 ### macOS application (no Python needed)
 
 Download `PanPred-<version>.dmg` from the
-[releases page](https://github.com/DaneshMoradigaravand/PanPred/releases), open
-it, and drag PanPred to Applications. The first launch of an unsigned build is
-refused by Gatekeeper; right-click the app and choose **Open**, or run:
+[releases page](https://github.com/DaneshMoradigaravand/PanPred/releases), clear
+the quarantine flag macOS puts on it, then open it and drag PanPred to
+Applications:
+
+```bash
+xattr -cr ~/Downloads/PanPred-1.0.0.dmg
+open ~/Downloads/PanPred-1.0.0.dmg
+```
+
+This build is unsigned, so without that first command Gatekeeper refuses it,
+usually reporting that the app is damaged. It is not damaged. If the app is
+already in Applications, clear the flag there instead:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/PanPred.app
@@ -774,8 +783,17 @@ while experimenting, or reduce `--n-estimators`.
 support every pipeline. The report always names the method it actually used;
 `--importance permutation` forces the alternative.
 
-**macOS says the app is damaged.** It is unsigned. Right-click the app and
-choose Open, or `xattr -dr com.apple.quarantine /Applications/PanPred.app`.
+**macOS says the app is damaged.** It is unsigned, not damaged. Clear the
+quarantine flag on the disk image before opening it, `xattr -cr
+~/Downloads/PanPred-1.0.0.dmg`, or on the installed app, `xattr -dr
+com.apple.quarantine /Applications/PanPred.app`.
+
+**The app starts and quits, or the window never appears.** It could not start
+its own service. The reason is in `~/Library/Logs/PanPred/panpred.log` on macOS,
+`%LOCALAPPDATA%\PanPred\panpred.log` on Windows and
+`~/.local/state/panpred/panpred.log` on Linux; `PANPRED_LOG_FILE` moves it.
+`PANPRED_HEADLESS=1` starts the service without a window or browser, which is
+useful for checking that part on its own.
 
 ---
 

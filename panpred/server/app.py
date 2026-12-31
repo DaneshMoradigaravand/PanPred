@@ -259,13 +259,15 @@ def create_app(
 
 def example_features() -> Path | None:
     """The bundled example table, wherever this copy of PanPred is installed."""
+    name = "example_gene_presence_absence.csv"
     candidates = [
-        Path(__file__).resolve().parent.parent.parent / "examples" / "example_gene_presence_absence.csv",
-        Path.cwd() / "examples" / "example_gene_presence_absence.csv",
+        Path(__file__).resolve().parent.parent.parent / "examples" / name,
+        Path.cwd() / "examples" / name,
     ]
+    # Set by the application bundle, which carries its own copy of examples/.
     frozen = os.environ.get("PANPRED_EXAMPLE_DIR")
     if frozen:
-        candidates.insert(0, Path(frozen) / "example_gene_presence_absence.csv")
+        candidates.insert(0, Path(frozen) / name)
     for candidate in candidates:
         if candidate.is_file():
             return candidate
