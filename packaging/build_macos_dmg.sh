@@ -23,7 +23,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="$(python3 -c 'import re,pathlib; print(re.search(r"\"([^\"]+)\"", pathlib.Path("panpred/_version.py").read_text()).group(1))')"
+# Read __version__ by executing the file, not by matching the first quoted
+# string in it: the module has a docstring, so the pattern that was here picked
+# that up and named the disk image after it.
+VERSION="$(python3 -c 'import runpy; print(runpy.run_path("panpred/_version.py")["__version__"])')"
+if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+)*([ab.rc0-9-]*)$ ]]; then
+  echo "error: '$VERSION' does not look like a version; check panpred/_version.py." >&2
+  exit 1
+fi
 export PANPRED_VERSION="$VERSION"
 APP="dist/PanPred.app"
 DMG="dist/PanPred-${VERSION}.dmg"

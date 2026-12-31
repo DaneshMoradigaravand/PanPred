@@ -38,6 +38,12 @@ jobs:
       # than from the build directory: a bundle that depends on anything left
       # behind in the workspace works in place and fails everywhere else, so
       # testing it in place is the one arrangement that cannot catch it.
+      - name: Check the disk image is named after the version
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import runpy; print(runpy.run_path("panpred/_version.py")["__version__"])')"
+          ls -l "dist/PanPred-${version}.dmg"
+
       - name: Install the app the way a user would
         run: |
           set -euo pipefail
