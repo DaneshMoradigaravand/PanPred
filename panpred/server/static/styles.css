@@ -316,3 +316,49 @@ td { font-variant-numeric: tabular-nums; }
   .sidebar { position: static; width: auto; border-right: none; border-bottom: 1px solid var(--border); }
   main { margin-left: 0; padding: 16px 14px 48px; }
 }
+
+
+/* --- model groups and growth results ---------------------------------- */
+
+.modelgroup {
+  display: contents;
+}
+
+.modelgroup-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 2px;
+}
+
+.modelgroup-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+/* A growth card leads with a percentile rather than an S or an R, so the big
+   number needs to be narrower than the one-letter call it sits beside. */
+.card-growth .card-call {
+  font-size: 30px;
+  letter-spacing: -0.01em;
+}
+
+.subhead {
+  margin: 26px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+
+/* A concentration must never be uppercased: text-transform turns "2 µg/ml"
+   into "2 MG/ML", and mg/ml is a thousand times µg/ml. The drug name above it
+   keeps the uppercase styling; the unit is exempt. */
+.card-drug .unit {
+  text-transform: none;
+  letter-spacing: normal;
+}

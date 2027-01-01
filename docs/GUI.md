@@ -119,18 +119,27 @@ an accuracy estimate.
 
 ---
 
-## Step 2 — Antibiotics
+## Step 2 — What to predict
 
-One tick box per trained model PanPred found, showing the antibiotic, the
-algorithm, the predictor set and the held-out accuracy recorded when that model
-was trained. Everything is selected by default; **select none** / **select all**
-toggles them all.
+One tick box per trained model PanPred found, in two groups.
 
-PanPred ships with 11 models, one per antibiotic, trained on the collection from
-the paper, so this list is never empty on a fresh install and nothing has to be
-trained before the first prediction. What each of them scores, and why
-piperacillin/tazobactam has no model, is in
+**Resistance — susceptible or resistant** lists one model per antibiotic,
+showing the algorithm, the predictor set and the held-out accuracy recorded when
+it was trained. These are ticked by default, so a genome dropped in without a
+second thought answers the question PanPred has always answered. PanPred ships
+with 11 of them, trained on the collection from the 2018 paper. What each scores,
+and why piperacillin/tazobactam has no model, is in
 [the models' own page](../panpred/pretrained/README.md).
+
+**Growth under sub-inhibitory concentrations** lists the 33 growth models, each
+naming the measurement, the antimicrobial and the concentration it covers, with
+Spearman's ρ beside it. These answer how well the isolate grows when the drug is
+present *below* the concentration that stops it, and they came into PanPred with
+the AMR_Prediction and TransPred_ML projects; [docs/GROWTH.md](GROWTH.md)
+explains them. They are **not** ticked by default, because 33 conditions at once
+is a lot to read through — use **select all** on that group's header.
+
+Each group's header has its own **select all** / **select none**.
 
 A model you train takes precedence over the ones that came with PanPred: the
 app looks in `./models`, then in your per-user data directory, and only then at
@@ -162,8 +171,9 @@ skipped.
 why a sample is unusual — a deliberately partial assembly, say — and not to
 silence a result you did not like.
 
-The checks exist because a model will return a confident probability for a
-*Klebsiella* assembly and nothing in that probability will tell you so.
+The checks exist because PanPred's models are *Escherichia coli* models. Give
+one a genome from another species and it still returns a confident probability,
+with nothing in that probability to tell you the input was wrong.
 
 ---
 
@@ -246,6 +256,27 @@ mechanism, and an **AMR** tag on canonical resistance determinants.
 
 **Quality control** at the bottom expands to the full per-sample report: the
 assembly statistics and every check with its verdict.
+
+---
+
+---
+
+## Reading a growth result
+
+A growth card leads with a **percentile** rather than an S or an R: where this
+isolate falls among the 1,407 the model was trained on. The number underneath it
+is the prediction on the scale of the published measurements, which are
+normalised residuals, with its 90% interval in brackets. The line below says
+which direction is good — for growth yield higher is more growth, for doubling
+time higher is *slower* growth.
+
+The interval is a different width for every isolate, because it comes from two
+quantile regressors trained beside the model rather than from one width applied
+to everybody. A wide interval means the model is unsure about this particular
+genome.
+
+Growth predictions also get their own table under the cards, separate from the
+resistance table, because the two kinds of answer do not belong in one column.
 
 ---
 

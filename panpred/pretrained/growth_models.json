@@ -1,0 +1,852 @@
+{
+  "what": "Growth under sub-inhibitory antimicrobial concentrations. These models come from the work merged into PanPred from the AMR_Prediction and TransPred_ML repositories.",
+  "paper": {
+    "citation": "Benkwitz-Bedford S, Palm M, Demirtas TY, Mustonen V, Farewell A, Warringer J, Parts L, Moradigaravand D. Machine Learning Prediction of Resistance to Subinhibitory Antimicrobial Concentrations from Escherichia coli Genomes. mSystems 6(4): e00346-21 (2021).",
+    "doi": "10.1128/mSystems.00346-21"
+  },
+  "training_data": {
+    "isolates": 1407,
+    "predictors": "named genes of the study's Roary pan-genome; group_NNNNN clusters dropped because their numbering belongs to one Roary run",
+    "features_per_model": 7720,
+    "outcome": "normalised residuals of growth yield and doubling time"
+  },
+  "selection": {
+    "candidates": [
+      "gbr",
+      "lasso",
+      "rfr (compared, not shipped)"
+    ],
+    "metric": "Spearman's rho on a held-out 30% split",
+    "minimum_to_ship": 0.3,
+    "why_no_random_forest": "Random forests won 20 of the 38 conditions but by 0.011 Spearman on average, at 6.3 MB per model against 0.39 MB: the full set would have been 133 MB rather than 13 MB. Available as --model rfr for anyone training their own.",
+    "hyperparameter_tuning": "A grid of max_depth 2/3/5 x n_estimators 200/500 x learning_rate 0.05/0.1 was cross-validated per condition. It produced a mean held-out Spearman of 0.4531 against 0.4549 for the defaults, so the defaults were kept. Each condition's tuned result is recorded below."
+  },
+  "comparison_with_the_paper": {
+    "note": "The per-condition maximum in the published CV tables is taken over cross-validation folds as well as over the hyperparameter grid, which is why it reads higher than any honestly held-out figure. Averaging over folds first, then taking the best grid point, gives the numbers below, and PanPred's are scored on a held-out third that model selection never saw.",
+    "mean_spearman": {
+      "paper_resistome_input": {
+        "overall": 0.434,
+        "yield": 0.522,
+        "doubling": 0.346
+      },
+      "paper_pangenome_input": {
+        "overall": 0.45,
+        "yield": 0.54,
+        "doubling": 0.361
+      },
+      "paper_snp_input": {
+        "overall": 0.375,
+        "yield": 0.425,
+        "doubling": 0.324
+      },
+      "panpred_shipped": {
+        "overall": 0.453,
+        "yield": 0.549,
+        "doubling": 0.362
+      }
+    },
+    "not_reproduced": "The paper's abstract reports 0.63 for yield and 0.59 for doubling time from models given SNPs, accessory genes and known AMR genes together. The SNP matrix is not in either repository, so PanPred cannot reproduce those; it reproduces the pan-genome input tables."
+  },
+  "shipped": [
+    {
+      "condition": "yield:CAM:low",
+      "assay": "yield",
+      "drug": "CAM",
+      "level": "low",
+      "describes": "growth yield at 0.5 ug/ml chloramphenicol (low concentration)",
+      "model": "gbr",
+      "spearman": 0.3815,
+      "pearson": 0.3614,
+      "mae": 0.2167,
+      "r2": 0.1274,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CAM_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3627,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:CAM:medium",
+      "assay": "yield",
+      "drug": "CAM",
+      "level": "medium",
+      "describes": "growth yield at 1 ug/ml chloramphenicol (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.4053,
+      "pearson": 0.3923,
+      "mae": 0.2998,
+      "r2": 0.1463,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CAM_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3665,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 200,
+        "learning_rate": 0.1
+      }
+    },
+    {
+      "condition": "yield:CAM:high",
+      "assay": "yield",
+      "drug": "CAM",
+      "level": "high",
+      "describes": "growth yield at 2 ug/ml chloramphenicol (high concentration)",
+      "model": "gbr",
+      "spearman": 0.5622,
+      "pearson": 0.5338,
+      "mae": 0.5008,
+      "r2": 0.2835,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CAM_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.5371,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:CIP:low",
+      "assay": "yield",
+      "drug": "CIP",
+      "level": "low",
+      "describes": "growth yield at 0.002 ug/ml ciprofloxacin (low concentration)",
+      "model": "gbr",
+      "spearman": 0.3376,
+      "pearson": 0.3656,
+      "mae": 0.2185,
+      "r2": 0.1275,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CIP_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3325,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 500,
+        "learning_rate": 0.1
+      }
+    },
+    {
+      "condition": "yield:CIP:medium",
+      "assay": "yield",
+      "drug": "CIP",
+      "level": "medium",
+      "describes": "growth yield at 0.004 ug/ml ciprofloxacin (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.4413,
+      "pearson": 0.4386,
+      "mae": 0.4824,
+      "r2": 0.1807,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CIP_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.4705,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:CIP:high",
+      "assay": "yield",
+      "drug": "CIP",
+      "level": "high",
+      "describes": "growth yield at 0.008 ug/ml ciprofloxacin (high concentration)",
+      "model": "gbr",
+      "spearman": 0.6022,
+      "pearson": 0.5532,
+      "mae": 0.7999,
+      "r2": 0.3,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CIP_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.5808,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:CTX:low",
+      "assay": "yield",
+      "drug": "CTX",
+      "level": "low",
+      "describes": "growth yield at 0.5 ug/ml cefotaxime (low concentration)",
+      "model": "gbr",
+      "spearman": 0.6843,
+      "pearson": 0.7881,
+      "mae": 1.0248,
+      "r2": 0.6205,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CTX_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.7076,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:CTX:medium",
+      "assay": "yield",
+      "drug": "CTX",
+      "level": "medium",
+      "describes": "growth yield at 1 ug/ml cefotaxime (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.7019,
+      "pearson": 0.8093,
+      "mae": 1.0988,
+      "r2": 0.6522,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CTX_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.712,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:CTX:high",
+      "assay": "yield",
+      "drug": "CTX",
+      "level": "high",
+      "describes": "growth yield at 2 ug/ml cefotaxime (high concentration)",
+      "model": "gbr",
+      "spearman": 0.71,
+      "pearson": 0.8073,
+      "mae": 1.1931,
+      "r2": 0.6491,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_CTX_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.7113,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:KAN:low",
+      "assay": "yield",
+      "drug": "KAN",
+      "level": "low",
+      "describes": "growth yield at 4 ug/ml kanamycin (low concentration)",
+      "model": "gbr",
+      "spearman": 0.443,
+      "pearson": 0.4623,
+      "mae": 0.3751,
+      "r2": 0.2135,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_KAN_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.454,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:KAN:medium",
+      "assay": "yield",
+      "drug": "KAN",
+      "level": "medium",
+      "describes": "growth yield at 8 ug/ml kanamycin (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.5648,
+      "pearson": 0.5641,
+      "mae": 0.752,
+      "r2": 0.3182,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_KAN_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.5724,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:KAN:high",
+      "assay": "yield",
+      "drug": "KAN",
+      "level": "high",
+      "describes": "growth yield at 16 ug/ml kanamycin (high concentration)",
+      "model": "gbr",
+      "spearman": 0.555,
+      "pearson": 0.6185,
+      "mae": 1.1432,
+      "r2": 0.3804,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_KAN_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.5379,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.1
+      }
+    },
+    {
+      "condition": "yield:TET:low",
+      "assay": "yield",
+      "drug": "TET",
+      "level": "low",
+      "describes": "growth yield at 0.3 ug/ml tetracycline (low concentration)",
+      "model": "gbr",
+      "spearman": 0.4858,
+      "pearson": 0.4415,
+      "mae": 0.3512,
+      "r2": 0.1832,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_TET_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.4733,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:TET:medium",
+      "assay": "yield",
+      "drug": "TET",
+      "level": "medium",
+      "describes": "growth yield at 0.6 ug/ml tetracycline (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.5957,
+      "pearson": 0.582,
+      "mae": 0.7489,
+      "r2": 0.3345,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_TET_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.5887,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:TET:high",
+      "assay": "yield",
+      "drug": "TET",
+      "level": "high",
+      "describes": "growth yield at 1.25 ug/ml tetracycline (high concentration)",
+      "model": "gbr",
+      "spearman": 0.6047,
+      "pearson": 0.6473,
+      "mae": 1.0684,
+      "r2": 0.4166,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_TET_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.6036,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.1
+      }
+    },
+    {
+      "condition": "yield:TRIM:low",
+      "assay": "yield",
+      "drug": "TRIM",
+      "level": "low",
+      "describes": "growth yield at 0.125 ug/ml trimethoprim (low concentration)",
+      "model": "gbr",
+      "spearman": 0.6468,
+      "pearson": 0.5898,
+      "mae": 0.5571,
+      "r2": 0.3405,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_TRIM_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.6295,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:TRIM:medium",
+      "assay": "yield",
+      "drug": "TRIM",
+      "level": "medium",
+      "describes": "growth yield at 0.25 ug/ml trimethoprim (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.5878,
+      "pearson": 0.5389,
+      "mae": 0.785,
+      "r2": 0.2844,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_TRIM_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.5907,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:TRIM:high",
+      "assay": "yield",
+      "drug": "TRIM",
+      "level": "high",
+      "describes": "growth yield at 0.5 ug/ml trimethoprim (high concentration)",
+      "model": "gbr",
+      "spearman": 0.6325,
+      "pearson": 0.6291,
+      "mae": 1.0433,
+      "r2": 0.3952,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_TRIM_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.6458,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "yield:NONE",
+      "assay": "yield",
+      "drug": "NONE",
+      "level": "",
+      "describes": "growth yield with no antimicrobial",
+      "model": "gbr",
+      "spearman": 0.4051,
+      "pearson": 0.474,
+      "mae": 0.5217,
+      "r2": 0.2172,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_yield_NONE_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3903,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.1
+      }
+    },
+    {
+      "condition": "doubling:CAM:high",
+      "assay": "doubling",
+      "drug": "CAM",
+      "level": "high",
+      "describes": "doubling time at 2 ug/ml chloramphenicol (high concentration)",
+      "model": "gbr",
+      "spearman": 0.4008,
+      "pearson": 0.3827,
+      "mae": 0.199,
+      "r2": 0.1313,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_CAM_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3632,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:CIP:medium",
+      "assay": "doubling",
+      "drug": "CIP",
+      "level": "medium",
+      "describes": "doubling time at 0.004 ug/ml ciprofloxacin (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.333,
+      "pearson": 0.3534,
+      "mae": 0.1541,
+      "r2": 0.1104,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_CIP_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3328,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:CTX:low",
+      "assay": "doubling",
+      "drug": "CTX",
+      "level": "low",
+      "describes": "doubling time at 0.5 ug/ml cefotaxime (low concentration)",
+      "model": "gbr",
+      "spearman": 0.4334,
+      "pearson": 0.3933,
+      "mae": 0.133,
+      "r2": 0.1467,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_CTX_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.454,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:CTX:medium",
+      "assay": "doubling",
+      "drug": "CTX",
+      "level": "medium",
+      "describes": "doubling time at 1 ug/ml cefotaxime (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.382,
+      "pearson": 0.3448,
+      "mae": 0.1245,
+      "r2": 0.1125,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_CTX_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3809,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:CTX:high",
+      "assay": "doubling",
+      "drug": "CTX",
+      "level": "high",
+      "describes": "doubling time at 2 ug/ml cefotaxime (high concentration)",
+      "model": "gbr",
+      "spearman": 0.5915,
+      "pearson": 0.5658,
+      "mae": 0.1449,
+      "r2": 0.3192,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_CTX_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.577,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:KAN:medium",
+      "assay": "doubling",
+      "drug": "KAN",
+      "level": "medium",
+      "describes": "doubling time at 8 ug/ml kanamycin (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.3799,
+      "pearson": 0.3451,
+      "mae": 0.158,
+      "r2": 0.0948,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_KAN_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.402,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:KAN:high",
+      "assay": "doubling",
+      "drug": "KAN",
+      "level": "high",
+      "describes": "doubling time at 16 ug/ml kanamycin (high concentration)",
+      "model": "gbr",
+      "spearman": 0.5713,
+      "pearson": 0.5349,
+      "mae": 0.2404,
+      "r2": 0.2844,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_KAN_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.5751,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:TET:low",
+      "assay": "doubling",
+      "drug": "TET",
+      "level": "low",
+      "describes": "doubling time at 0.3 ug/ml tetracycline (low concentration)",
+      "model": "gbr",
+      "spearman": 0.4572,
+      "pearson": 0.4406,
+      "mae": 0.1557,
+      "r2": 0.1937,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_TET_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.4498,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:TET:medium",
+      "assay": "doubling",
+      "drug": "TET",
+      "level": "medium",
+      "describes": "doubling time at 0.6 ug/ml tetracycline (medium concentration)",
+      "model": "lasso",
+      "spearman": 0.3188,
+      "pearson": 0.3179,
+      "mae": 0.2249,
+      "r2": 0.073,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_TET_medium_lasso_G.panpred",
+      "tuned_heldout_spearman": 0.329,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:TET:high",
+      "assay": "doubling",
+      "drug": "TET",
+      "level": "high",
+      "describes": "doubling time at 1.25 ug/ml tetracycline (high concentration)",
+      "model": "gbr",
+      "spearman": 0.6717,
+      "pearson": 0.653,
+      "mae": 0.2881,
+      "r2": 0.4215,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_TET_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.6671,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.1
+      }
+    },
+    {
+      "condition": "doubling:TRIM:low",
+      "assay": "doubling",
+      "drug": "TRIM",
+      "level": "low",
+      "describes": "doubling time at 0.125 ug/ml trimethoprim (low concentration)",
+      "model": "gbr",
+      "spearman": 0.3619,
+      "pearson": 0.3587,
+      "mae": 0.1588,
+      "r2": 0.1193,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_TRIM_low_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.3681,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:TRIM:medium",
+      "assay": "doubling",
+      "drug": "TRIM",
+      "level": "medium",
+      "describes": "doubling time at 0.25 ug/ml trimethoprim (medium concentration)",
+      "model": "gbr",
+      "spearman": 0.4089,
+      "pearson": 0.3729,
+      "mae": 0.1529,
+      "r2": 0.1024,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_TRIM_medium_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.4164,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:TRIM:high",
+      "assay": "doubling",
+      "drug": "TRIM",
+      "level": "high",
+      "describes": "doubling time at 0.5 ug/ml trimethoprim (high concentration)",
+      "model": "gbr",
+      "spearman": 0.3038,
+      "pearson": 0.294,
+      "mae": 0.1603,
+      "r2": 0.0671,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_TRIM_high_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.2954,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:NONE",
+      "assay": "doubling",
+      "drug": "NONE",
+      "level": "",
+      "describes": "doubling time with no antimicrobial",
+      "model": "gbr",
+      "spearman": 0.4292,
+      "pearson": 0.4535,
+      "mae": 0.2467,
+      "r2": 0.1956,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "file": "growth_doubling_NONE_gbr_G.panpred",
+      "tuned_heldout_spearman": 0.4277,
+      "tuned_params": {
+        "max_depth": 3,
+        "n_estimators": 500,
+        "learning_rate": 0.05
+      }
+    }
+  ],
+  "excluded": [
+    {
+      "condition": "doubling:CAM:low",
+      "assay": "doubling",
+      "drug": "CAM",
+      "level": "low",
+      "describes": null,
+      "model": "gbr",
+      "spearman": 0.1061,
+      "pearson": 0.1086,
+      "mae": 0.1368,
+      "r2": -0.0771,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "excluded_because": "held-out Spearman 0.1061 is below 0.3; the ranking it gives is too close to arbitrary to ship",
+      "tuned_heldout_spearman": 0.0985,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:CAM:medium",
+      "assay": "doubling",
+      "drug": "CAM",
+      "level": "medium",
+      "describes": null,
+      "model": "gbr",
+      "spearman": 0.171,
+      "pearson": 0.1481,
+      "mae": 0.1342,
+      "r2": -0.0363,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "excluded_because": "held-out Spearman 0.171 is below 0.3; the ranking it gives is too close to arbitrary to ship",
+      "tuned_heldout_spearman": 0.1797,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:CIP:low",
+      "assay": "doubling",
+      "drug": "CIP",
+      "level": "low",
+      "describes": null,
+      "model": "gbr",
+      "spearman": 0.2536,
+      "pearson": 0.2894,
+      "mae": 0.1163,
+      "r2": 0.0583,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "excluded_because": "held-out Spearman 0.2536 is below 0.3; the ranking it gives is too close to arbitrary to ship",
+      "tuned_heldout_spearman": 0.2735,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:CIP:high",
+      "assay": "doubling",
+      "drug": "CIP",
+      "level": "high",
+      "describes": null,
+      "model": "gbr",
+      "spearman": 0.2226,
+      "pearson": 0.2546,
+      "mae": 0.1123,
+      "r2": 0.0265,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "excluded_because": "held-out Spearman 0.2226 is below 0.3; the ranking it gives is too close to arbitrary to ship",
+      "tuned_heldout_spearman": 0.2078,
+      "tuned_params": {
+        "max_depth": 5,
+        "n_estimators": 200,
+        "learning_rate": 0.05
+      }
+    },
+    {
+      "condition": "doubling:KAN:low",
+      "assay": "doubling",
+      "drug": "KAN",
+      "level": "low",
+      "describes": null,
+      "model": "gbr",
+      "spearman": 0.1433,
+      "pearson": 0.1601,
+      "mae": 0.1104,
+      "r2": -0.0247,
+      "n_isolates": 1407,
+      "n_features": 7720,
+      "excluded_because": "held-out Spearman 0.1433 is below 0.3; the ranking it gives is too close to arbitrary to ship",
+      "tuned_heldout_spearman": 0.1545,
+      "tuned_params": {
+        "max_depth": 2,
+        "n_estimators": 500,
+        "learning_rate": 0.1
+      }
+    }
+  ]
+}

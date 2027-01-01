@@ -103,6 +103,7 @@ def create_app(
             "panel_present": bool(panel_path and Path(panel_path).is_file()),
             "amr_catalogue_genes": catalogue_size(),
             "example_available": example_features() is not None,
+            "growth_example_available": example_features("growth") is not None,
             "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
         }
 
@@ -179,13 +180,31 @@ def create_app(
                 sample_names.append("pasted sequence")
 
             feature_path = lookup.get(features.filename) if features is not None else None
+            example_note = ""
             if use_example and feature_path is None and not fasta_paths:
-                feature_path = example_features()
+                # Which example depends on what was ticked. The two gene tables
+                # come from two different Roary runs, so the growth example is
+                # only the right one when nothing but growth models is selected;
+                # giving it to a resistance model would report a coverage
+                # problem that is an artefact of the example, not of the input.
+                only_growth = bool(bundles) and all(b.is_regression for b in bundles)
+                kind = "growth" if only_growth else "phenotype"
+                feature_path = example_features(kind)
+                if feature_path is None and kind == "growth":
+                    feature_path = example_features("phenotype")
+                    kind = "phenotype"
                 if feature_path is None:
                     raise HTTPException(
                         status_code=400,
                         detail="The bundled example is not present in this installation.",
                     )
+                example_note = (
+                    "Used the bundled growth example: five isolates held out of the "
+                    "growth models' training collection."
+                    if kind == "growth"
+                    else "Used the bundled resistance example: five isolates from the "
+                    "2018 collection."
+                )
             panel_path = lookup.get(panel.filename) if panel is not None else state["panel"]
 
             try:
@@ -213,7 +232,7 @@ def create_app(
             "qc_summary": _qc_summary(outcome.qc),
             "skipped": outcome.skipped,
             "explanations": outcome.explanations,
-            "notes": outcome.notes,
+            "notes": ([example_note] if example_note else []) + list(outcome.notes),
             "csv": outcome.table.to_csv(index=False),
         }
         return JSONResponse(payload)
@@ -256,9 +275,19 @@ def create_app(
     return app
 
 
-def example_features() -> Path | None:
-    """The bundled example table, wherever this copy of PanPred is installed."""
-    name = "example_gene_presence_absence.csv"
+def example_features(kind: str = "phenotype") -> Path | None:
+    """A bundled example table, wherever this copy of PanPred is installed.
+
+    There are two, because the two kinds of model were trained on two different
+    Roary runs and neither table covers the other's genes properly: ``phenotype``
+    is the 2018 collection's accessory genome, ``growth`` is five isolates held
+    out of the 2021 collection.
+    """
+    name = (
+        "example_growth_genes.csv"
+        if kind == "growth"
+        else "example_gene_presence_absence.csv"
+    )
     candidates = [
         Path(__file__).resolve().parent.parent.parent / "examples" / name,
         Path.cwd() / "examples" / name,

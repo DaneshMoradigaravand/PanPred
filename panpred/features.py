@@ -30,6 +30,11 @@ INPUT_MODELS: dict[str, tuple[bool, bool, bool]] = {
     "GYS": (True, True, True),
     "S": (False, False, True),
     "SY": (False, True, True),
+    # Added with the growth models: the same gene block, but filled from an
+    # ARIBA resistance-gene table rather than a Roary pan-genome. The shape is
+    # identical, so alignment and prediction are unchanged; the name exists so
+    # that a model can say which kind of table it expects.
+    "R": (True, False, False),
 }
 
 YEAR_COLUMN = "Year"
@@ -38,6 +43,8 @@ YEAR_COLUMN = "Year"
 def describe_input_model(name: str) -> str:
     """One-line description of a predictor set, for help text and the GUI."""
     gene, year, structure = INPUT_MODELS[name]
+    if name == "R":
+        return "resistance genes (ARIBA)"
     parts = []
     if gene:
         parts.append("accessory genes")

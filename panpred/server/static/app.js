@@ -85,26 +85,84 @@
     }
     help.textContent = "Held-out accuracy is shown beside each model.";
     help.className = "hint";
-    byId("toggle-models").hidden = false;
-    state.models.forEach(function (model) {
+    // Each group header carries its own select all / select none, so the single
+    // toggle that used to sit above one flat list has nothing left to do.
+    byId("toggle-models").hidden = true;
+
+    var resistance = state.models.filter(function (m) { return m.task !== "regression"; });
+    var growth = state.models.filter(function (m) { return m.task === "regression"; });
+
+    // Resistance models are ticked by default and growth models are not: a
+    // genome dropped in without a second thought should answer the question
+    // PanPred has always answered, and 33 growth conditions at once is a lot to
+    // read. Ticking the group header turns them on.
+    if (resistance.length) {
+      appendModelGroup(container, "Resistance \u2014 susceptible or resistant", resistance, true);
+    }
+    if (growth.length) {
+      appendModelGroup(
+        container,
+        "Growth under sub-inhibitory concentrations",
+        growth,
+        false
+      );
+      help.textContent =
+        "Held-out accuracy for resistance models, Spearman's rho for growth models.";
+    }
+    readSelection();
+  }
+
+  function appendModelGroup(container, title, models, checked) {
+    var group = el("div", "modelgroup");
+    var header = el("div", "modelgroup-header");
+    header.appendChild(el("span", "modelgroup-title", title));
+    var all = el("button", "link");
+    all.type = "button";
+    all.textContent = checked ? "select none" : "select all";
+    all.addEventListener("click", function () {
+      var boxes = group.querySelectorAll("input[type=checkbox]");
+      var anyChecked = Array.prototype.some.call(boxes, function (b) { return b.checked; });
+      Array.prototype.forEach.call(boxes, function (b) { b.checked = !anyChecked; });
+      all.textContent = anyChecked ? "select all" : "select none";
+      readSelection();
+    });
+    header.appendChild(all);
+    group.appendChild(header);
+
+    models.forEach(function (model) {
       var card = el("label", "modelcard");
       var box = el("input");
       box.type = "checkbox";
       box.value = model.file;
-      box.checked = true;
+      box.checked = checked;
       box.addEventListener("change", readSelection);
       card.appendChild(box);
       var body = el("div", "modelcard-body");
-      body.appendChild(el("strong", null, model.drug + " \u2014 " + model.drug_name));
-      var meta = el("span", "modelcard-meta");
       var bits = [model.model, model.input_model];
-      if (model.accuracy) bits.push(Number(model.accuracy).toFixed(2));
+      if (model.task === "regression") {
+        body.appendChild(el("strong", null, model.describes || model.condition));
+        if (model.spearman) bits.push("rho " + Number(model.spearman).toFixed(2));
+      } else {
+        body.appendChild(el("strong", null, model.drug + " \u2014 " + model.drug_name));
+        if (model.accuracy) bits.push(Number(model.accuracy).toFixed(2));
+      }
+      var meta = el("span", "modelcard-meta");
       meta.textContent = bits.join(" \u00b7 ");
       body.appendChild(meta);
       card.appendChild(body);
-      container.appendChild(card);
+      group.appendChild(card);
     });
-    readSelection();
+    container.appendChild(group);
+  }
+
+  function updatePredictLabel() {
+    var button = byId("btn-predict");
+    if (!button) return;
+    var growth = state.selected.filter(function (f) { return f.indexOf("growth_") === 0; }).length;
+    var other = state.selected.length - growth;
+    if (growth && other) button.textContent = "Predict resistance and growth";
+    else if (growth) button.textContent = "Predict growth";
+    else button.textContent = "Predict resistance";
   }
 
   function readSelection() {
@@ -112,6 +170,7 @@
       .call(document.querySelectorAll("#models input[type=checkbox]"))
       .filter(function (b) { return b.checked; })
       .map(function (b) { return b.value; });
+    updatePredictLabel();
   }
 
   /* ---------------------------------------------------------- file input */
@@ -350,6 +409,10 @@
     var container = byId("result-cards");
     container.textContent = "";
     rows.forEach(function (row) {
+      if (row.task === "growth") {
+        container.appendChild(growthCard(row));
+        return;
+      }
       var resistant = row.prediction === "R";
       var inconclusive = row.confidence && row.confidence.indexOf("inconclusive") === 0;
       var unreliable = row.confidence && row.confidence.indexOf("unreliable") === 0;
@@ -386,14 +449,74 @@
     });
   }
 
+  function growthCard(row) {
+    // A growth prediction is a number on a scale nobody reads off by eye, so
+    // the percentile is what the card leads with and the number sits under it.
+    var low = row.confidence === "low" || (row.confidence || "").indexOf("unreliable") === 0;
+    var card = el("div", "card card-growth" + (low ? " card-unknown" : ""));
+    var heading = el("div", "card-drug", row.antibiotic_name || row.antibiotic);
+    if (row.concentration) {
+      heading.appendChild(document.createTextNode(" \u00b7 "));
+      heading.appendChild(el("span", "unit", row.concentration + " \u00b5g/ml"));
+    }
+    card.appendChild(heading);
+    var percentile = row.percentile === undefined || row.percentile === null
+      ? "\u2013"
+      : Math.round(row.percentile) + ordinal(Math.round(row.percentile));
+    card.appendChild(el("div", "card-call", percentile));
+    card.appendChild(el("div", "card-sample", row.sample));
+    card.appendChild(el("div", "card-prob",
+      (row.assay_label || "growth") + ": " + Number(row.prediction).toFixed(2) +
+      (row.prediction_low !== undefined && row.prediction_low !== null
+        ? " (" + Number(row.prediction_low).toFixed(2) + " to " +
+          Number(row.prediction_high).toFixed(2) + ")"
+        : "")));
+    if (row.direction) card.appendChild(el("div", "card-conf", row.direction));
+    if (row.confidence) card.appendChild(el("div", "card-conf", "confidence: " + row.confidence));
+    if (row.feature_coverage !== undefined) {
+      card.appendChild(el("div", "card-cov",
+        "feature coverage: " + Math.round(row.feature_coverage * 100) + "%"));
+    }
+    return card;
+  }
+
+  function ordinal(n) {
+    if (n % 100 >= 11 && n % 100 <= 13) return "th";
+    if (n % 10 === 1) return "st";
+    if (n % 10 === 2) return "nd";
+    if (n % 10 === 3) return "rd";
+    return "th";
+  }
+
   function renderTable(rows) {
     var table = byId("result-table");
+    var growthTable = byId("growth-table");
     table.textContent = "";
+    if (growthTable) growthTable.textContent = "";
+    if (!rows.length) return;
+    var growthRows = rows.filter(function (r) { return r.task === "growth"; });
+    rows = rows.filter(function (r) { return r.task !== "growth"; });
+    if (growthTable) {
+      byId("growth-table-section").hidden = !growthRows.length;
+      if (growthRows.length) {
+        fillTable(growthTable, growthRows, ["sample", "antibiotic", "concentration",
+          "assay_label", "prediction", "prediction_low", "prediction_high", "percentile",
+          "confidence", "feature_coverage", "model"]);
+      }
+    }
+    byId("result-table-section").hidden = !rows.length;
     if (!rows.length) return;
     var columns = ["sample", "antibiotic", "prediction", "probability_resistant",
       "probability_low", "probability_high", "confidence", "ensemble_spread",
       "feature_coverage", "model", "calibration"];
-    columns = columns.filter(function (c) { return rows[0][c] !== undefined; });
+    fillTable(table, rows, columns);
+  }
+
+  function fillTable(table, rows, columns) {
+    table.textContent = "";
+    columns = columns.filter(function (c) {
+      return rows.some(function (r) { return r[c] !== undefined && r[c] !== null; });
+    });
     var thead = el("thead");
     var hrow = el("tr");
     columns.forEach(function (c) { hrow.appendChild(el("th", null, c.replace(/_/g, " "))); });
@@ -402,7 +525,9 @@
     var body = el("tbody");
     rows.forEach(function (row) {
       var tr = el("tr");
-      columns.forEach(function (c) { tr.appendChild(el("td", null, row[c])); });
+      columns.forEach(function (c) {
+        tr.appendChild(el("td", null, row[c] === undefined || row[c] === null ? "" : row[c]));
+      });
       body.appendChild(tr);
     });
     table.appendChild(body);

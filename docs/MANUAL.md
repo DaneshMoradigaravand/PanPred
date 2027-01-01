@@ -150,8 +150,10 @@ without a Mac of your own.
 
 ## The models that come with PanPred
 
-11 models ship with the package, one per antibiotic. They are found
-automatically, so a fresh install predicts straight away:
+44 models ship with the package: 11 resistance models, one per antibiotic, and
+33 growth models covering six antimicrobials at three sub-inhibitory
+concentrations each, for two growth measurements. They are found automatically,
+so a fresh install predicts straight away:
 
 ```bash
 panpred predict --features gene_presence_absence.Rtab --output calls.csv
@@ -195,6 +197,57 @@ per-user data directory, then the packaged set; `--model-dir` and
 `PANPRED_MODEL_DIR` override everything.
 
 ---
+
+### The growth models
+
+The other 33 answer the question merged in from
+[AMR_Prediction](https://github.com/DaneshMoradigaravand/AMR_Prediction) and
+[TransPred_ML](https://github.com/DaneshMoradigaravand/TransPred_ML): how well
+an isolate grows when the drug is present *below* the concentration that stops
+it. That is a number rather than a label, so they are regressions, and
+Spearman's ρ is the metric, because the measurements are normalised residuals
+whose order carries the signal.
+
+```bash
+panpred predict --features gene_presence_absence.Rtab --task growth
+```
+
+They were trained on the 2021 collection -- 1,407 isolates, the 7,720 named
+genes of its pan-genome -- by training gradient boosted regression trees and a
+lasso on the same 70/30 split for each condition and keeping the better by
+held-out Spearman.
+
+| Condition | ρ | | Condition | ρ |
+| --- | ---: | --- | --- | ---: |
+| yield, CTX high | 0.710 | | yield, CAM high | 0.562 |
+| yield, CTX medium | 0.702 | | yield, KAN high | 0.555 |
+| yield, CTX low | 0.684 | | doubling, CTX low | 0.433 |
+| doubling, TET high | 0.672 | | yield, TET low | 0.486 |
+| yield, TRIM low | 0.647 | | doubling, TET low | 0.457 |
+| yield, TRIM high | 0.632 | | yield, CIP medium | 0.441 |
+| yield, TET high | 0.605 | | yield, KAN low | 0.443 |
+| yield, CIP high | 0.602 | | doubling, NONE | 0.429 |
+| yield, TET medium | 0.596 | | doubling, TRIM medium | 0.409 |
+| doubling, CTX high | 0.592 | | yield, CAM medium | 0.405 |
+| yield, TRIM medium | 0.588 | | yield, NONE | 0.405 |
+| doubling, KAN high | 0.571 | | doubling, CAM high | 0.401 |
+| yield, KAN medium | 0.565 | | and nine more from 0.30 to 0.38 | |
+
+Five conditions are **not** shipped, all of them doubling time at a low or
+medium concentration, because held-out Spearman below 0.3 gives a ranking too
+close to arbitrary to put in front of a user:
+`doubling:CIP:low` (0.254), `doubling:CIP:high` (0.223),
+`doubling:CAM:medium` (0.171), `doubling:KAN:low` (0.143) and
+`doubling:CAM:low` (0.106). The paper's own numbers are lowest there too. They
+are listed with full metrics in `panpred/pretrained/growth_models.json`.
+
+Random forests were compared as a third candidate and won 20 of the 38
+conditions, but by 0.011 Spearman on average at 6.3 MB per model against
+0.39 MB: shipping them would have made the set 133 MB rather than 13 MB. Use
+`--model rfr` if you are training your own and do not care about size.
+
+**[docs/GROWTH.md](GROWTH.md)** covers the experiment, how to read a growth
+prediction, and how the numbers compare with the published ones.
 
 ## The graphical interface
 
@@ -349,12 +402,49 @@ Model-specific: `-p/--penalty` (lr), `--n-estimators`, `--max-features` (rf, gb)
 `--learning-rate` (gb), `--first-layer`, `--inter-layer`, `--layers`,
 `--dropout` (dl).
 
+With `--task growth` the command trains a growth model instead, and these apply:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--task` | `phenotype` | `phenotype` (resistant/susceptible) or `growth` |
+| `--outcomes` | | table of growth measurements (`SupplementalTableS1.csv`) |
+| `--assay` | `yield` | `yield` (growth yield) or `doubling` (doubling time) |
+| `--concentration` | | `low`, `medium`, `high`, or the value in µg/ml |
+| `--resistome` | | ARIBA resistance-gene table, in place of `--genes` |
+| `--min-prevalence` | `5` | drop genes present in fewer isolates than this |
+| `--keep-unnamed-clusters` | off | keep `group_NNNNN` clusters (see below) |
+| `--alpha` | | penalty, for `lasso` and `ridge` |
+
+`--model` then takes `gbr`, `rfr`, `lasso` or `ridge`, and `-d/--drug` takes one
+of `CAM`, `CIP`, `CTX`, `KAN`, `TET`, `TRIM` or `none` for the drug-free
+control. A bare number given to `--concentration` is always read as µg/ml and
+never as an ordinal, because `2` is a real concentration for cefotaxime and
+chloramphenicol.
+
+```bash
+panpred train --task growth \
+  --outcomes SupplementalTableS1.csv --genes gene_presence_absence.Rtab \
+  --assay yield --drug CTX --concentration high --output models/
+```
+
+**Why `group_NNNNN` clusters are dropped.** Roary numbers the clusters it cannot
+identify per run, so `group_53525` in one collection's pan-genome is not
+`group_53525` in another. A model that depends on them cannot be applied to
+anyone else's assembly even though the column names appear to match, which
+produces numbers rather than an error. Dropping them costs 0.003 Spearman on the
+published data and is the default for that reason.
+
 ### `panpred predict`
 
 ```
 panpred predict --fasta A.fasta [B.fasta ...] --panel panel.fa --model-dir models/
 panpred predict --features presence_absence.csv --model-file models/CIP_gb_G.panpred
+panpred predict --features presence_absence.csv --task growth --drug CTX
 ```
+
+With no filters every model found is used, so one command answers both
+questions. The output keeps them in separate blocks, because a resistance model
+answers with a label and a growth model with a number.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -366,6 +456,9 @@ panpred predict --features presence_absence.csv --model-file models/CIP_gb_G.pan
 | `--model-file` | | one or more bundles |
 | `--model-dir` | PanPred's model dir | a directory of bundles |
 | `-d, --drug` | all | restrict to these antibiotics, comma separated |
+| `--task` | `all` | `all`, `phenotype` or `growth` |
+| `--assay` | all | growth models only: `yield` or `doubling` |
+| `--concentration` | all | growth models only: `low`, `medium` or `high` |
 | `-k, --kmer` | `31` | k-mer length for gene calling |
 | `-t, --threshold` | `0.8` | containment needed to call a gene present |
 | `--qc` | `normal` | `normal`, `strict` or `off` |

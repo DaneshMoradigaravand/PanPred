@@ -4,14 +4,16 @@
 
 # PanPred
 
-**Prediction of antibiotic resistance in *Escherichia coli* from large-scale pan-genome data**
+**Antibiotic resistance and sub-inhibitory growth in *Escherichia coli*, predicted from pan-genome data**
 
 [![tests](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/ci.yml/badge.svg)](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/ci.yml)
 [![macOS installer](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/release-macos.yml/badge.svg)](https://github.com/DaneshMoradigaravand/PanPred/actions/workflows/release-macos.yml)
 [![paper](https://img.shields.io/badge/PLoS%20Comput%20Biol-10.1371%2Fjournal.pcbi.1006258-blue)](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1006258)
 
-Drop in a genome assembly, get a resistance prediction with an honest estimate of
-how much to trust it — in an app, at the command line, or from Python.
+Drop in a genome assembly and get two answers with an honest estimate of how much
+to trust each: whether the isolate is resistant, and how well it grows when the
+drug is there below the concentration that stops it — in an app, at the command
+line, or from Python.
 
 </div>
 
@@ -25,16 +27,17 @@ how much to trust it — in an app, at the command line, or from Python.
 
 1. [Citation](#citation)
 2. [What this is](#what-this-is)
-3. [Install](#install)
-4. [Use it](#use-it)
-5. [What you get back](#what-you-get-back)
-6. [Which genes drove the call](#which-genes-drove-the-call)
-7. [Quality control](#quality-control)
-8. [Manual](#manual)
-9. [Data and supplementary files](#data-and-supplementary-files)
-10. [Development](#development)
-11. [What changed in 1.0](#what-changed-in-10)
-12. [Contact](#contact)
+3. [Projects merged into PanPred](#projects-merged-into-panpred)
+4. [Install](#install)
+5. [Use it](#use-it)
+6. [What you get back](#what-you-get-back)
+7. [Which genes drove the call](#which-genes-drove-the-call)
+8. [Quality control](#quality-control)
+9. [Manual](#manual)
+10. [Data and supplementary files](#data-and-supplementary-files)
+11. [Development](#development)
+12. [What changed in 1.0](#what-changed-in-10)
+13. [Contact](#contact)
 
 ---
 
@@ -46,6 +49,14 @@ This package was developed by the Moradigaravand lab as part of:
 > D Moradigaravand, M Palm, A Farewell, V Mustonen, J Warringer, L Parts
 > *PLoS Computational Biology* 14(12): e1006258 (2018).
 > <https://doi.org/10.1371/journal.pcbi.1006258>
+
+The growth models come from a second paper, and should be cited separately if you
+use them:
+
+> **Machine Learning Prediction of Resistance to Subinhibitory Antimicrobial Concentrations from *Escherichia coli* Genomes**
+> S Benkwitz-Bedford, M Palm, TY Demirtas, V Mustonen, A Farewell, J Warringer, L Parts, D Moradigaravand
+> *mSystems* 6(4): e00346-21 (2021).
+> <https://doi.org/10.1128/mSystems.00346-21>
 
 ---
 
@@ -78,6 +89,60 @@ PanPred is that method, packaged so it can be used on a genome of your own:
   screens of this collection, linkage grouping of co-inherited clusters, and a
   test of whether each hit is a resistance gene or just a lineage marker.
 - **Ships as an app.** A macOS `.dmg`, a pip package, and a Docker image.
+
+---
+
+## Projects merged into PanPred
+
+PanPred now holds the work that used to live in two other repositories of this
+lab. Both are superseded; their code, their input formats and their models are
+part of this package.
+
+| Merged project | What it did | Where it is now |
+| --- | --- | --- |
+| [AMR_Prediction](https://github.com/DaneshMoradigaravand/AMR_Prediction) | An R/Shiny application over `gbm` that trained a gradient boosted regressor to predict growth under sub-inhibitory antimicrobial concentrations, deployed on shinyapps.io and Docker Hub | `panpred train --task growth`, `panpred predict`, and the growth section of the interface |
+| [TransPred_ML](https://github.com/DaneshMoradigaravand/TransPred_ML) | The analysis code and the resistome, pan-genome and SNP input tables behind that paper | `panpred/growth.py`, and the 33 growth models PanPred ships |
+
+So PanPred answers two questions about one genome:
+
+- **Resistance** — susceptible or resistant at a clinical breakpoint, for 11
+  antibiotics, from Moradigaravand et al. 2018.
+- **Growth under sub-inhibitory concentrations** — how well the isolate grows
+  when the drug is present *below* the concentration that stops it, for six
+  antimicrobials at three concentrations each, measured as growth yield and
+  doubling time, from Benkwitz-Bedford et al. 2021.
+
+Both read the same gene presence/absence input, save to the same `.panpred`
+format, and are applied by the same `panpred predict`, so nothing about the
+resistance side changed when the growth models arrived. Which question gets
+answered is a property of the model, not of the command.
+
+```bash
+panpred predict --fasta isolate.fa --panel pan_genome_reference.fa   # both
+panpred predict --features genes.csv --task growth                   # growth only
+panpred predict --features genes.csv --task phenotype                # resistance only
+```
+
+The growth models reproduce the published pan-genome results. Averaged over the
+38 conditions, comparing like with like — the paper's per-fold mean at its best
+grid point, against PanPred's held-out third that model selection never saw:
+
+| | overall | growth yield | doubling time |
+| --- | --- | --- | --- |
+| Paper, resistome input | 0.434 | 0.522 | 0.346 |
+| Paper, pan-genome input | 0.450 | 0.540 | 0.361 |
+| Paper, SNP input | 0.375 | 0.425 | 0.324 |
+| **PanPred (pan-genome)** | **0.453** | **0.549** | **0.362** |
+
+Spearman's ρ, which is the metric that paper reports, because the measurements
+are normalised residuals whose order carries the signal and whose absolute size
+does not. The higher figures in that paper's abstract (0.63 and 0.59) come from
+models given SNPs, accessory genes and known AMR genes together; the SNP matrix
+is in neither repository, so PanPred cannot reproduce those and does not claim
+them.
+
+Full detail, including the five conditions too weak to ship, is in
+**[docs/GROWTH.md](docs/GROWTH.md)**.
 
 ---
 
@@ -266,9 +331,10 @@ panpred qc my_isolate.fasta
 | feature coverage | < 70% | < 30% |
 
 Failures are refused rather than answered; `--qc strict`, `--qc off` and
-`--force` change that. A model will give a confident probability for a
-*Klebsiella* assembly, and nothing in that probability will say so — which is
-why these checks run before it.
+`--force` change that. Every PanPred model is an *Escherichia coli* model: hand
+one an assembly from some other species and it still returns a confident
+probability, with nothing in the number to say the input was wrong. That is why
+these checks run before the model does.
 
 ---
 

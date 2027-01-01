@@ -1,10 +1,18 @@
 # The models that come with PanPred
 
-One model per antibiotic, so that a prediction needs no training. They are
-loaded automatically: the application finds them inside its own bundle, and
-a pip install finds them in the package.
+Forty-four models, so that a prediction needs no training. They are loaded
+automatically: the application finds them inside its own bundle, and a pip
+install finds them in the package.
 
-## How they were made
+- **11 resistance models**, one per antibiotic, answering the 2018 question:
+  susceptible or resistant at a clinical breakpoint. Described below.
+- **33 growth models**, answering the question merged in from AMR_Prediction and
+  TransPred_ML: how well an isolate grows under a sub-inhibitory concentration.
+  Their metrics, and the five conditions left out, are in
+  [`growth_models.json`](growth_models.json); the story is in
+  [docs/GROWTH.md](../../docs/GROWTH.md).
+
+## How the resistance models were made
 
 Trained on the collection from the paper -- 1,936 *Escherichia coli* isolates
 and 17,198 accessory gene clusters, predictor set `G` (gene presence/absence

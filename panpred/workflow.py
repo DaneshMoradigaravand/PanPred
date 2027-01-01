@@ -15,13 +15,19 @@ from typing import Any
 import pandas as pd
 
 from panpred import data as _data
-from panpred import genecalling, qc
+from panpred import genecalling, growth, qc
 from panpred.annotate import annotate_gene
 from panpred.bundle import ModelBundle
 from panpred.errors import InputError
 from panpred.explain import build_report
 from panpred.features import INPUT_MODELS, FeatureSpace, build_matrix
-from panpred.models import feature_importances, resolve_model, train
+from panpred.models import (
+    feature_importances,
+    resolve_model,
+    resolve_regressor,
+    train,
+    train_regression,
+)
 
 
 @dataclass
@@ -148,6 +154,156 @@ def train_model(
         report=report,
         notes=messages,
     )
+
+
+def train_growth_model(
+    *,
+    outcomes: str | os.PathLike[str],
+    assay: str,
+    drug: str,
+    level: str | None = None,
+    genes: str | os.PathLike[str] | None = None,
+    resistome: str | os.PathLike[str] | None = None,
+    model: str = "gbr",
+    named_genes_only: bool = True,
+    min_prevalence: int = 5,
+    test_size: float = 0.3,
+    cross_validate: int = 0,
+    output: str | os.PathLike[str] | None = None,
+    notes: str = "",
+    explain: bool = False,
+    top_features: int = 25,
+    **params: Any,
+) -> TrainOutcome:
+    """Train one growth model: how well isolates grow under one condition.
+
+    The predictors are gene presence/absence, exactly as for the resistance
+    models, so ``--genes`` takes the same Roary table ``panpred train`` takes.
+    ``--resistome`` takes an ARIBA resistance-gene table instead, which is the
+    other predictor set the 2021 paper compared.
+
+    ``named_genes_only`` drops the ``group_NNNNN`` clusters. Those numbers are
+    assigned by the Roary run that produced them and mean nothing in anyone
+    else's run, so a model that depends on them cannot be applied to another
+    collection. On the published data dropping them costs 0.003 Spearman and
+    makes the model portable, which is why it is the default.
+    """
+    spec = resolve_regressor(model)
+    messages: list[str] = []
+
+    if genes is None and resistome is None:
+        raise InputError(
+            "Growth training needs predictors: --genes for a pan-genome table "
+            "(the same one 'panpred train' takes) or --resistome for an ARIBA table."
+        )
+    if genes is not None and resistome is not None:
+        raise InputError("Give either --genes or --resistome, not both.")
+
+    if resistome is not None:
+        features = growth.read_resistome(resistome)
+        input_model = "R"
+        messages.append(f"Read {features.shape[1]} resistance genes from {Path(resistome).name}.")
+    else:
+        features = _data.read_gene_table(genes)
+        input_model = "G"
+        messages.append(f"Read {features.shape[1]} genes from {Path(genes).name}.")
+        if named_genes_only:
+            keep = [c for c in features.columns if not str(c).startswith("group_")]
+            dropped = features.shape[1] - len(keep)
+            if keep and dropped:
+                features = features[keep]
+                messages.append(
+                    f"Dropped {dropped} unnamed group_ clusters, whose numbering is "
+                    "specific to one Roary run; kept the "
+                    f"{len(keep)} named genes, which transfer to other collections."
+                )
+
+    measurements = growth.read_outcomes(outcomes)
+    matrix = growth.build_growth_matrix(
+        features,
+        measurements,
+        assay=assay,
+        drug=drug,
+        level=level,
+        min_prevalence=min_prevalence,
+    )
+    for reason, count in matrix.dropped.items():
+        if count:
+            messages.append(f"Dropped {count} ({reason.replace('_', ' ')}).")
+    messages.append(
+        f"Training on {len(matrix.y)} isolates and {matrix.X.shape[1]} features "
+        f"for {matrix.condition}."
+    )
+
+    result = train_regression(
+        matrix.X,
+        matrix.y,
+        model=spec.key,
+        test_size=test_size,
+        cross_validate=cross_validate,
+        **params,
+    )
+    # Recorded so a prediction can be reported as a percentile of the training
+    # collection rather than as a bare normalised residual.
+    result.metrics["outcome_quantiles"] = [
+        round(float(v), 4) for v in matrix.y.quantile([i / 100 for i in range(101)])
+    ]
+
+    space = FeatureSpace(input_model=input_model, gene_columns=tuple(str(c) for c in matrix.X.columns))
+    bundle = ModelBundle(
+        pipeline=result.pipeline,
+        space=space,
+        drug=matrix.drug,
+        model=spec.key,
+        metrics=result.metrics,
+        params={k: v for k, v in params.items() if v is not None},
+        n_train=result.n_train,
+        n_test=result.n_test,
+        notes=notes,
+        task="regression",
+        assay=matrix.assay,
+        level=matrix.level,
+        extras=result.extras,
+    )
+
+    saved: Path | None = None
+    if output is not None:
+        target = Path(output)
+        if target.is_dir() or str(output).endswith(os.sep) or not target.suffix:
+            target = target / growth_model_filename(bundle)
+        saved = bundle.save(target)
+
+    report: dict[str, Any] | None = None
+    if explain:
+        report = build_report(
+            pipeline=result.pipeline,
+            X=matrix.X,
+            y=matrix.y,
+            drug=f"{matrix.condition}",
+            top=top_features,
+            importance_method="builtin",
+            lineages=None,
+            roary_csv=None,
+        )
+
+    return TrainOutcome(
+        bundle=bundle,
+        bundle_path=saved,
+        metrics=result.metrics,
+        important_features=feature_importances(result.pipeline, list(matrix.X.columns)),
+        report=report,
+        notes=messages,
+    )
+
+
+def growth_model_filename(bundle: ModelBundle) -> str:
+    """A stable, readable file name for a growth model bundle."""
+    parts = ["growth", bundle.assay, bundle.drug]
+    if bundle.level:
+        parts.append(bundle.level)
+    parts.append(bundle.model)
+    parts.append(bundle.space.input_model)
+    return "_".join(parts)
 
 
 def _matrix_from_curated(path: str | os.PathLike[str], input_model: str):
@@ -324,10 +480,13 @@ def predict(
             genes=gene_table, structure=structure_table, year=year_series
         )
         frames.append(frame.reset_index())
-        reports[bundle.drug] = report.to_dict()
+        # Keyed by condition rather than by drug: several growth models can
+        # predict for the same antimicrobial at different concentrations, and
+        # keying by drug would let one overwrite the others.
+        reports[bundle.condition] = report.to_dict()
         if report.coverage < 0.5:
             notes.append(
-                f"Only {report.coverage:.0%} of the features {bundle.drug} was "
+                f"Only {report.coverage:.0%} of the features {bundle.condition} was "
                 "trained on were supplied; treat this prediction with caution."
             )
 

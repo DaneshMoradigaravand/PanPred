@@ -61,8 +61,12 @@
 
     <div class="source-panel" data-source="example" hidden>
       <p class="hint" id="example-hint">
-        Five isolates from the collection in the paper, as a gene presence/absence table.
-        Their measured phenotypes are in <code>examples/example_known_phenotypes.csv</code>.
+        Five isolates as a gene presence/absence table. With resistance models
+        ticked you get five from the 2018 collection, whose measured phenotypes
+        are in <code>examples/example_known_phenotypes.csv</code>. With only
+        growth models ticked you get five that were held out of the growth
+        models&rsquo; training, whose measured growth is in
+        <code>examples/example_growth_measurements.csv</code>.
       </p>
     </div>
   </section>
@@ -142,7 +146,18 @@
     <h3>Predictions</h3>
     <div id="result-notes" class="notes"></div>
     <div id="result-cards" class="cards"></div>
-    <div class="table-wrap"><table id="result-table"></table></div>
+    <div id="result-table-section">
+      <div class="table-wrap"><table id="result-table"></table></div>
+    </div>
+    <div id="growth-table-section" hidden>
+      <h3 class="subhead">Growth under sub-inhibitory concentrations</h3>
+      <p class="hint">
+        Predictions are on the scale of the published measurements, which are
+        normalised residuals. The percentile says where an isolate falls among
+        the 1,407 the model was trained on, which is the part you can act on.
+      </p>
+      <div class="table-wrap"><table id="growth-table"></table></div>
+    </div>
     <div class="actions">
       <button id="btn-csv" class="secondary">Download CSV</button>
       <button id="btn-json" class="secondary">Download full report (JSON)</button>
