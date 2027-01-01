@@ -69,8 +69,8 @@ the quarantine flag macOS puts on it, then open it and drag PanPred to
 Applications:
 
 ```bash
-xattr -cr ~/Downloads/PanPred-1.1.0.dmg
-open ~/Downloads/PanPred-1.1.0.dmg
+xattr -cr ~/Downloads/PanPred-1.2.0.dmg
+open ~/Downloads/PanPred-1.2.0.dmg
 ```
 
 This build is unsigned, so without that first command Gatekeeper refuses it,
@@ -550,7 +550,7 @@ panpred info
 ```
 
 ```
-PanPred 1.1.0 (Python 3.12.1)
+PanPred 1.2.0 (Python 3.12.1)
 AMR catalogue: 96 canonical resistance genes
 SHAP explanations: available
 Model directory: /usr/lib/python3.12/site-packages/panpred/pretrained
@@ -969,7 +969,7 @@ support every pipeline. The report always names the method it actually used;
 
 **macOS says the app is damaged.** It is unsigned, not damaged. Clear the
 quarantine flag on the disk image before opening it, `xattr -cr
-~/Downloads/PanPred-1.1.0.dmg`, or on the installed app, `xattr -dr
+~/Downloads/PanPred-1.2.0.dmg`, or on the installed app, `xattr -dr
 com.apple.quarantine /Applications/PanPred.app`.
 
 **The app starts and quits, or the window never appears.** It could not start

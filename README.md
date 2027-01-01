@@ -36,7 +36,7 @@ line, or from Python.
 9. [Manual](#manual)
 10. [Data and supplementary files](#data-and-supplementary-files)
 11. [Development](#development)
-12. [What changed in 1.0](#what-changed-in-10)
+12. [What changed](#what-changed)
 13. [Contact](#contact)
 
 ---
@@ -155,7 +155,7 @@ clear the quarantine flag macOS puts on anything downloaded, then open it and
 drag PanPred to Applications. No Python required.
 
 ```bash
-xattr -cr ~/Downloads/PanPred-1.1.0.dmg
+xattr -cr ~/Downloads/PanPred-1.2.0.dmg
 ```
 
 > Without that step an unsigned build is blocked by Gatekeeper, usually with
@@ -391,7 +391,48 @@ python tools/render_assets.py
 
 ---
 
-## What changed in 1.0
+## What changed
+
+### 1.2
+
+- **Two other projects merged in.**
+  [AMR_Prediction](https://github.com/DaneshMoradigaravand/AMR_Prediction) and
+  [TransPred_ML](https://github.com/DaneshMoradigaravand/TransPred_ML) are now
+  part of PanPred and superseded by it. See
+  [Projects merged into PanPred](#projects-merged-into-panpred).
+- **33 growth models**, predicting how well an isolate grows under a
+  sub-inhibitory concentration: six antimicrobials at three concentrations each,
+  for growth yield and doubling time. They ship with the package, so nothing has
+  to be trained.
+- **Regression throughout.** `gbr`, `rfr`, `lasso` and `ridge`; Spearman's ρ as
+  the headline metric; a 90% prediction interval that is a different width for
+  every isolate, from two quantile regressors trained beside each model; and a
+  percentile saying where a genome falls among the isolates the model was
+  trained on.
+- **One command for both questions.** Growth models read the same gene
+  presence/absence table, save to the same `.panpred` bundle and are applied by
+  the same `panpred predict`, which works out which question a model answers.
+  `--task growth` narrows it, `--task phenotype` keeps the old behaviour.
+- **The interface** lists the two kinds of model as separate groups and renders
+  growth results on their own cards and in their own table.
+- A second bundled example, five isolates held out of the growth training.
+- **Fixes**: the quality-control warnings named *Klebsiella* before the organism
+  PanPred actually predicts, which read as a claim rather than an example;
+  a growth card printed `2 MG/ML` for 2 µg/ml because the heading is uppercased
+  and that mangles the micro sign; `--concentration 2` was ambiguous between
+  2 µg/ml and the middle concentration, and a bare number is now always µg/ml;
+  a percentile could come back as 101.
+
+### 1.1
+
+- **11 pretrained resistance models**, one per antibiotic, found automatically
+  by the app, the CLI and the API, so a fresh install predicts straight away.
+- `panpred panel`, which builds a `pan_genome_reference.fa` from Roary's
+  `pan_genome_sequences`, restricted by default to the clusters the models use.
+- Listing models no longer unpickles them: a JSON summary is written beside each
+  bundle, taking `/api/status` from 34 seconds to about a millisecond.
+
+### 1.0
 
 PanPred 0.1 could train a model and print a score; it could not predict for a
 genome you had not labelled, and it no longer ran on a current Python. 1.0:

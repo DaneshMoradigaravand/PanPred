@@ -26,7 +26,7 @@ the quarantine flag, then open it, drag PanPred to Applications and launch it.
 Python and the libraries are inside the bundle.
 
 ```bash
-xattr -cr ~/Downloads/PanPred-1.1.0.dmg
+xattr -cr ~/Downloads/PanPred-1.2.0.dmg
 ```
 
 macOS marks everything downloaded from a browser, and because this build is
