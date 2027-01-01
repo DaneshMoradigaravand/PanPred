@@ -17,7 +17,12 @@ from panpred.bundle import ModelBundle, discover_models, pretrained_dir
 from panpred.features import align_features
 
 MANIFEST = json.loads((pretrained_dir() / "models.json").read_text(encoding="utf-8"))
-SHIPPED = sorted(discover_models(pretrained_dir()))
+# The resistance models only. The growth models that were merged in alongside
+# them answer a different question and are covered by tests/test_growth.py; the
+# assertions here -- that every drug is one of PanPred's twelve, that every
+# model beats calling everything susceptible -- do not apply to a regression.
+ALL_SHIPPED = sorted(discover_models(pretrained_dir()))
+SHIPPED = [p for p in ALL_SHIPPED if not p.name.startswith("growth_")]
 
 
 @pytest.fixture(scope="module")

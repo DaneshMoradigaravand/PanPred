@@ -140,6 +140,9 @@ def cmd_preprocess(args: argparse.Namespace) -> int:
 def cmd_train(args: argparse.Namespace) -> int:
     from panpred import workflow
 
+    if getattr(args, "task", "phenotype") == "growth":
+        return _train_growth(args)
+
     outcome = workflow.train_model(
         metadata=args.metadata,
         drug=args.drug,
@@ -192,6 +195,85 @@ def cmd_train(args: argparse.Namespace) -> int:
     return 0
 
 
+def _train_growth(args: argparse.Namespace) -> int:
+    """``panpred train --task growth``: one model for one growth condition."""
+    from panpred import workflow
+    from panpred.errors import InputError
+
+    if not args.outcomes:
+        raise InputError(
+            "Growth training needs --outcomes, the table of growth measurements "
+            "(the published one is SupplementalTableS1.csv)."
+        )
+    outcome = workflow.train_growth_model(
+        outcomes=args.outcomes,
+        assay=args.assay,
+        drug=args.drug,
+        level=args.concentration,
+        genes=args.genes,
+        resistome=args.resistome,
+        model=args.model if args.model != "gb" else "gbr",
+        named_genes_only=not args.keep_unnamed_clusters,
+        min_prevalence=args.min_prevalence,
+        test_size=args.test_size,
+        cross_validate=args.cross_validate,
+        output=args.output,
+        notes=args.note or "",
+        explain=args.explain,
+        top_features=args.top,
+        n_estimators=args.n_estimators,
+        max_features=args.max_features,
+        learning_rate=args.learning_rate,
+        alpha=args.alpha,
+    )
+    payload: dict[str, Any] = {
+        "model": outcome.bundle.summary(),
+        "metrics": outcome.metrics,
+        "bundle": str(outcome.bundle_path) if outcome.bundle_path else None,
+        "notes": outcome.notes,
+    }
+    if outcome.report:
+        payload["explanation"] = outcome.report
+    _print(payload, args.json)
+
+    if not args.json:
+        for note in outcome.notes:
+            print(note)
+        print()
+        print(f"{outcome.bundle.model} growth model: {outcome.bundle.describe()}")
+        print(_format_growth_metrics(outcome.metrics))
+        if outcome.bundle_path:
+            print(f"\nSaved model to {outcome.bundle_path}")
+        if outcome.report:
+            print()
+            _print_explanation(outcome.report)
+    return 0
+
+
+def _format_growth_metrics(metrics: dict[str, Any]) -> str:
+    """Lay out regression metrics the way ``_format_metrics`` lays out the others."""
+    lines = [
+        f"  Spearman rho      {metrics.get('spearman')}   (how well it ranks isolates)",
+        f"  Pearson r         {metrics.get('pearson')}",
+        f"  MAE               {metrics.get('mae')}   (predicting the mean gives "
+        f"{metrics.get('baseline_mae')})",
+        f"  RMSE              {metrics.get('rmse')}",
+        f"  R squared         {metrics.get('r2')}",
+    ]
+    interval = metrics.get("interval")
+    if isinstance(interval, dict):
+        lines.append(
+            f"  90% interval      holds {interval.get('observed_coverage')} of held-out "
+            f"isolates, median width {interval.get('median_width')}"
+        )
+    cv = metrics.get("cross_validation")
+    if isinstance(cv, dict):
+        lines.append(
+            f"  {cv['folds']}-fold Spearman  {cv['spearman_mean']} +/- {cv['spearman_std']}"
+        )
+    return "\n".join(lines)
+
+
 def cmd_predict(args: argparse.Namespace) -> int:
     from panpred import workflow
     from panpred.bundle import ModelBundle, default_model_dir, discover_models
@@ -205,15 +287,8 @@ def cmd_predict(args: argparse.Namespace) -> int:
                 f"No model files found in {directory}. Train one with 'panpred train', "
                 "or point at a bundle with --model-file."
             )
-    if args.drug:
-        wanted = {d.strip().upper() for d in args.drug.split(",")}
-        bundles = [b for b in (ModelBundle.load(p) for p in paths) if b.drug.upper() in wanted]
-        if not bundles:
-            raise PanPredError(
-                f"None of the models cover {', '.join(sorted(wanted))}."
-            )
-    else:
-        bundles = [ModelBundle.load(p) for p in paths]
+    bundles = [ModelBundle.load(p) for p in paths]
+    bundles = _select_bundles(bundles, args)
 
     outcome = workflow.predict(
         bundles=bundles,
@@ -269,18 +344,101 @@ def cmd_predict(args: argparse.Namespace) -> int:
     return 0
 
 
+#: Columns shown for each kind of prediction, in the order they read best.
+_PHENOTYPE_COLUMNS = (
+    "sample",
+    "antibiotic",
+    "prediction",
+    "probability_resistant",
+    "probability_low",
+    "probability_high",
+    "confidence",
+    "feature_coverage",
+)
+_GROWTH_COLUMNS = (
+    "sample",
+    "antibiotic",
+    "concentration",
+    "assay_label",
+    "prediction",
+    "prediction_low",
+    "prediction_high",
+    "percentile",
+    "confidence",
+    "feature_coverage",
+)
+
+
+def _select_bundles(bundles: list, args: argparse.Namespace) -> list:
+    """Narrow the models by the filters given on the command line.
+
+    ``--task`` picks resistance models or growth models, ``--drug`` an
+    antimicrobial, and ``--assay``/``--concentration`` one growth measurement.
+    With no filters every model found is used, which is what makes
+    ``panpred predict --fasta genome.fa`` answer everything at once.
+    """
+    task = getattr(args, "task", None)
+    if task and task != "all":
+        wanted_task = "regression" if task == "growth" else "classification"
+        bundles = [b for b in bundles if b.task == wanted_task]
+        if not bundles:
+            raise PanPredError(
+                f"None of the models found are {task} models. "
+                f"'panpred info' lists what is installed."
+            )
+    if getattr(args, "drug", None):
+        wanted = {d.strip().upper() for d in args.drug.split(",")}
+        narrowed = [b for b in bundles if b.drug.upper() in wanted]
+        if not narrowed:
+            raise PanPredError(f"None of the models cover {', '.join(sorted(wanted))}.")
+        bundles = narrowed
+    if getattr(args, "assay", None):
+        from panpred.growth import resolve_assay
+
+        assay = resolve_assay(args.assay)
+        narrowed = [b for b in bundles if not b.is_regression or b.assay == assay]
+        if not narrowed:
+            raise PanPredError(f"No growth model measures {assay}.")
+        bundles = narrowed
+    if getattr(args, "concentration", None):
+        level = str(args.concentration).strip().lower()
+        narrowed = [b for b in bundles if not b.is_regression or b.level == level]
+        if not narrowed:
+            raise PanPredError(
+                f"No growth model was trained at the {level} concentration."
+            )
+        bundles = narrowed
+    return bundles
+
+
 def _format_predictions(table) -> str:
-    columns = [c for c in (
-        "sample",
-        "antibiotic",
-        "prediction",
-        "probability_resistant",
-        "probability_low",
-        "probability_high",
-        "confidence",
-        "feature_coverage",
-    ) if c in table.columns]
-    return table[columns].to_string(index=False)
+    """Lay out the predictions, keeping the two kinds of answer apart.
+
+    A resistance model answers with a label and a growth model with a number, so
+    putting them in one table would stack "R" on top of "1.28" in the same
+    column. They are printed as separate blocks instead.
+    """
+    if "task" not in table.columns:
+        columns = [c for c in _PHENOTYPE_COLUMNS if c in table.columns]
+        return table[columns].to_string(index=False)
+
+    blocks = []
+    for task, heading, wanted in (
+        ("phenotype", "Resistance (susceptible or resistant)", _PHENOTYPE_COLUMNS),
+        ("growth", "Growth under sub-inhibitory concentrations", _GROWTH_COLUMNS),
+    ):
+        part = table[table["task"] == task]
+        if part.empty:
+            continue
+        columns = [c for c in wanted if c in part.columns]
+        body = part[columns].dropna(axis=1, how="all").to_string(index=False)
+        if len(table["task"].unique()) > 1:
+            blocks.append(f"{heading}\n{body}")
+        else:
+            blocks.append(body)
+    if not blocks:
+        return "(no predictions)"
+    return "\n\n".join(blocks)
 
 
 def cmd_explain(args: argparse.Namespace) -> int:
@@ -436,7 +594,8 @@ def cmd_info(args: argparse.Namespace) -> int:
     from panpred.bundle import ModelBundle, default_model_dir, discover_models
     from panpred.explain import shap_available
     from panpred.features import INPUT_MODELS, describe_input_model
-    from panpred.models import MODELS
+    from panpred.growth import ASSAYS, CONCENTRATIONS, GROWTH_DRUG_NAMES
+    from panpred.models import MODELS, REGRESSORS
 
     paths = list(args.model_file or [])
     if not paths:
@@ -449,8 +608,12 @@ def cmd_info(args: argparse.Namespace) -> int:
         "model_directory": str(args.model_dir or default_model_dir()),
         "models": [b.summary() for b in bundles],
         "available_algorithms": {k: v.label for k, v in MODELS.items()},
+        "available_regressors": {k: v.label for k, v in REGRESSORS.items()},
         "input_models": {k: describe_input_model(k) for k in INPUT_MODELS},
         "antibiotics": DRUG_NAMES,
+        "growth_antibiotics": GROWTH_DRUG_NAMES,
+        "growth_concentrations": {k: list(v) for k, v in CONCENTRATIONS.items()},
+        "growth_assays": {k: v["label"] for k, v in ASSAYS.items()},
         "amr_catalogue_genes": catalogue_size(),
         "shap_available": shap_available(),
     }
@@ -462,7 +625,11 @@ def cmd_info(args: argparse.Namespace) -> int:
         print(f"Model directory: {args.model_dir or default_model_dir()}")
         if not bundles:
             print("No trained models found. Train one with 'panpred train'.")
-        for bundle, path in zip(bundles, paths):
+        phenotype = [(b, p) for b, p in zip(bundles, paths) if not b.is_regression]
+        growth_models = [(b, p) for b, p in zip(bundles, paths) if b.is_regression]
+        if phenotype:
+            print(f"\nResistance models ({len(phenotype)}):")
+        for bundle, path in phenotype:
             summary = bundle.summary()
             print(
                 f"\n  {Path(path).name}\n"
@@ -472,9 +639,25 @@ def cmd_info(args: argparse.Namespace) -> int:
                 f"    accuracy     {summary['accuracy']}\n"
                 f"    trained      {summary['created']} with PanPred {summary['panpred_version']}"
             )
-        print("\nAlgorithms:")
+        if growth_models:
+            print(f"\nGrowth models ({len(growth_models)}):")
+            print("  sub-inhibitory growth, from Benkwitz-Bedford et al. 2021")
+        for bundle, path in growth_models:
+            summary = bundle.summary()
+            print(
+                f"\n  {Path(path).name}\n"
+                f"    predicts     {summary['describes']}\n"
+                f"    algorithm    {summary['model']}, predictors {summary['input_model']}\n"
+                f"    features     {summary['n_features']:,}\n"
+                f"    Spearman     {summary['spearman']}\n"
+                f"    trained      {summary['created']} with PanPred {summary['panpred_version']}"
+            )
+        print("\nAlgorithms for resistance (--task phenotype):")
         for key, spec in MODELS.items():
-            print(f"  {key:<4} {spec.label} - {spec.description}")
+            print(f"  {key:<5} {spec.label} - {spec.description}")
+        print("\nAlgorithms for growth (--task growth):")
+        for key, spec in REGRESSORS.items():
+            print(f"  {key:<5} {spec.label} - {spec.description}")
         print("\nPredictor sets:")
         for key in INPUT_MODELS:
             print(f"  {key:<4} {describe_input_model(key)}")
@@ -547,6 +730,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="fit a model and save it for later prediction",
         description="Fit one model for one antibiotic and save it as a .panpred bundle.",
     )
+    train.add_argument(
+        "--task",
+        default="phenotype",
+        choices=("phenotype", "growth"),
+        help=(
+            "phenotype: resistant or susceptible at a clinical breakpoint (default). "
+            "growth: how well isolates grow under a sub-inhibitory concentration."
+        ),
+    )
     train.add_argument("-m", "--metadata", help="isolate metadata CSV")
     train.add_argument("-g", "--genes", help="gene presence/absence table")
     train.add_argument("-s", "--structure", help="population structure table")
@@ -600,6 +792,42 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--inter-layer", type=int, help="hidden layer width (dl only)")
     train.add_argument("--layers", type=int, help="number of layers (dl only)")
     train.add_argument("--dropout", type=float, help="dropout rate (dl only)")
+    growth_group = train.add_argument_group(
+        "growth models (--task growth)",
+        "Predict growth under a sub-inhibitory concentration instead of S/R.",
+    )
+    growth_group.add_argument(
+        "--outcomes", help="table of growth measurements (SupplementalTableS1.csv)"
+    )
+    growth_group.add_argument(
+        "--assay",
+        default="yield",
+        help="yield (growth yield) or doubling (doubling time) (default: yield)",
+    )
+    growth_group.add_argument(
+        "--concentration",
+        help="low, medium or high, or the concentration in ug/ml",
+    )
+    growth_group.add_argument(
+        "--resistome", help="ARIBA resistance-gene table, in place of --genes"
+    )
+    growth_group.add_argument(
+        "--min-prevalence",
+        type=int,
+        default=5,
+        dest="min_prevalence",
+        help="drop genes present in fewer isolates than this (default: 5)",
+    )
+    growth_group.add_argument(
+        "--keep-unnamed-clusters",
+        action="store_true",
+        dest="keep_unnamed_clusters",
+        help=(
+            "keep group_NNNNN clusters; their numbering belongs to one Roary run, "
+            "so the model will not transfer to another collection"
+        ),
+    )
+    growth_group.add_argument("--alpha", type=float, help="penalty (lasso, ridge only)")
     _add_common(train)
     train.set_defaults(func=cmd_train)
 
@@ -627,6 +855,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     predict.add_argument("--model-dir", help="directory of bundles (default: PanPred's model dir)")
     predict.add_argument("-d", "--drug", help="restrict to these antibiotics, comma separated")
+    predict.add_argument(
+        "--task",
+        default="all",
+        choices=("all", "phenotype", "growth"),
+        help=(
+            "which question to answer: phenotype (resistant/susceptible), growth "
+            "(growth under a sub-inhibitory concentration), or all (default)"
+        ),
+    )
+    predict.add_argument(
+        "--assay", help="growth models only: yield or doubling"
+    )
+    predict.add_argument(
+        "--concentration", help="growth models only: low, medium or high"
+    )
     predict.add_argument(
         "-k", "--kmer", type=int, default=31, help="k-mer length for gene calling (default: 31)"
     )

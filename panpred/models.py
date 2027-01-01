@@ -24,16 +24,29 @@ from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
-from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import (
+    GradientBoostingClassifier,
+    GradientBoostingRegressor,
+    RandomForestClassifier,
+    RandomForestRegressor,
+)
+from sklearn.linear_model import Lasso, LogisticRegression, Ridge
 from sklearn.metrics import (
     accuracy_score,
     balanced_accuracy_score,
     confusion_matrix,
+    mean_absolute_error,
+    mean_squared_error,
     precision_recall_fscore_support,
+    r2_score,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.model_selection import (
+    KFold,
+    StratifiedKFold,
+    cross_val_score,
+    train_test_split,
+)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -249,6 +262,10 @@ class TrainingResult:
     metrics: dict[str, Any]
     n_train: int
     n_test: int
+    #: Companion models saved alongside the main one. Growth models keep their
+    #: two quantile regressors here, which is what gives each isolate its own
+    #: prediction interval rather than one width shared by all of them.
+    extras: dict[str, Any] = field(default_factory=dict)
 
 
 def _metrics(y_true: np.ndarray, y_pred: np.ndarray, y_score: np.ndarray | None) -> dict:
@@ -422,3 +439,357 @@ def require_keras() -> None:  # pragma: no cover - helper for clearer errors
             "Keras is not installed. Install the deep learning extra with "
             "'pip install panpred[deep]', or use --model gb."
         ) from exc
+
+
+# ---------------------------------------------------------------------------
+# Regression: growth under sub-inhibitory concentrations
+#
+# The classifiers above answer the 2018 question, "is this isolate resistant?".
+# The regressors below answer the 2021 question, "how well does this isolate
+# grow at a concentration *below* the inhibitory one?", which is a number, not a
+# label. They come from Benkwitz-Bedford et al., mSystems 6(4): e00346-21, whose
+# code and data were kept in the AMR_Prediction and TransPred_ML repositories
+# and are now part of PanPred.
+#
+# The defaults mirror that work: gradient boosted trees with a small learning
+# rate and shallow interactions, and Lasso as the linear comparator. Spearman's
+# rho is the headline metric there, so it is the headline metric here too.
+# ---------------------------------------------------------------------------
+
+
+def _build_gbr(
+    *,
+    n_estimators: int = 400,
+    learning_rate: float = 0.05,
+    max_depth: int = 3,
+    subsample: float = 0.8,
+    max_features: Any = "sqrt",
+    min_samples_leaf: int = 5,
+    **_: Any,
+):
+    return GradientBoostingRegressor(
+        n_estimators=int(n_estimators),
+        learning_rate=float(learning_rate),
+        max_depth=int(max_depth),
+        subsample=float(subsample),
+        max_features=max_features,
+        min_samples_leaf=int(min_samples_leaf),
+        random_state=RANDOM_STATE,
+    )
+
+
+def _build_quantile_gbr(*, quantile: float, **params: Any):
+    """A boosted model fitted to one quantile of the outcome rather than its mean.
+
+    Two of these, at 5% and 95%, bracket 90% of the outcome for each individual
+    genome. That is a real per-sample interval: it is wide where the model is
+    unsure about this genome and narrow where it is not, unlike a single width
+    taken from the held-out residuals and applied to everybody.
+    """
+    merged = {
+        "n_estimators": 400,
+        "learning_rate": 0.05,
+        "max_depth": 3,
+        "subsample": 0.8,
+        "max_features": "sqrt",
+        "min_samples_leaf": 5,
+    }
+    merged.update({k: v for k, v in params.items() if v is not None and k in merged})
+    return GradientBoostingRegressor(
+        loss="quantile",
+        alpha=float(quantile),
+        n_estimators=int(merged["n_estimators"]),
+        learning_rate=float(merged["learning_rate"]),
+        max_depth=int(merged["max_depth"]),
+        subsample=float(merged["subsample"]),
+        max_features=merged["max_features"],
+        min_samples_leaf=int(merged["min_samples_leaf"]),
+        random_state=RANDOM_STATE,
+    )
+
+
+def _build_rfr(
+    *,
+    n_estimators: int = 500,
+    max_features: Any = "sqrt",
+    min_samples_leaf: int = 2,
+    **_: Any,
+):
+    return RandomForestRegressor(
+        n_estimators=int(n_estimators),
+        max_features=max_features,
+        min_samples_leaf=int(min_samples_leaf),
+        n_jobs=-1,
+        random_state=RANDOM_STATE,
+    )
+
+
+def _build_lasso(*, alpha: float = 0.01, max_iter: int = 5000, **_: Any):
+    if alpha <= 0:
+        raise InputError("--alpha must be greater than 0 for the lasso.")
+    return Lasso(alpha=float(alpha), max_iter=int(max_iter), random_state=RANDOM_STATE)
+
+
+def _build_ridge(*, alpha: float = 1.0, **_: Any):
+    if alpha <= 0:
+        raise InputError("--alpha must be greater than 0 for ridge regression.")
+    return Ridge(alpha=float(alpha), random_state=RANDOM_STATE)
+
+
+REGRESSORS: dict[str, ModelSpec] = {
+    "gbr": ModelSpec(
+        key="gbr",
+        label="Gradient boosted regression trees",
+        description="Best performer in the 2021 growth paper. The default.",
+        needs_scaling=False,
+        build=_build_gbr,
+        defaults={"n_estimators": 400, "learning_rate": 0.05, "max_depth": 3},
+    ),
+    "rfr": ModelSpec(
+        key="rfr",
+        label="Random forest regression",
+        description="Comparable accuracy, and every tree is a sample of the answer.",
+        needs_scaling=False,
+        build=_build_rfr,
+        defaults={"n_estimators": 500, "max_features": "sqrt"},
+    ),
+    "lasso": ModelSpec(
+        key="lasso",
+        label="Lasso regression",
+        description="Linear comparator from the paper; selects a sparse gene set.",
+        needs_scaling=True,
+        build=_build_lasso,
+        defaults={"alpha": 0.01},
+    ),
+    "ridge": ModelSpec(
+        key="ridge",
+        label="Ridge regression",
+        description="Linear, keeps every gene, useful when hits are collinear.",
+        needs_scaling=True,
+        build=_build_ridge,
+        defaults={"alpha": 1.0},
+    ),
+}
+
+#: Names accepted for each regressor.
+REGRESSOR_ALIASES = {
+    **{key: key for key in REGRESSORS},
+    **{key.upper(): key for key in REGRESSORS},
+    "gb": "gbr",
+    "gbm": "gbr",
+    "gradient_boosting": "gbr",
+    "gradientboosting": "gbr",
+    "boosted": "gbr",
+    "rf": "rfr",
+    "random_forest": "rfr",
+    "randomforest": "rfr",
+    "l1": "lasso",
+    "l2": "ridge",
+}
+
+
+def resolve_regressor(name: str) -> ModelSpec:
+    """Look a regressor up by any of its accepted names."""
+    key = REGRESSOR_ALIASES.get(str(name).strip())
+    if key is None:
+        key = REGRESSOR_ALIASES.get(str(name).strip().lower().replace("-", "_"))
+    if key is None:
+        raise InputError(
+            f"Unknown regression model {name!r}. Choose one of: {', '.join(REGRESSORS)}."
+        )
+    return REGRESSORS[key]
+
+
+def build_regressor(spec: ModelSpec, **params: Any) -> Pipeline:
+    """Wrap a regressor in a pipeline, adding a scaler where it needs one."""
+    merged = {**spec.defaults, **{k: v for k, v in params.items() if v is not None}}
+    estimator = spec.build(**merged)
+    steps = []
+    if spec.needs_scaling:
+        steps.append(("scale", StandardScaler()))
+    steps.append(("model", estimator))
+    return Pipeline(steps)
+
+
+def _spearman(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Spearman's rho, computed from ranks so SciPy is not required."""
+    if len(y_true) < 3:
+        return float("nan")
+    a = pd.Series(y_true).rank().to_numpy()
+    b = pd.Series(y_pred).rank().to_numpy()
+    if a.std() == 0 or b.std() == 0:
+        return 0.0
+    return float(np.corrcoef(a, b)[0, 1])
+
+
+def _pearson(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    if len(y_true) < 3 or np.std(y_true) == 0 or np.std(y_pred) == 0:
+        return 0.0
+    return float(np.corrcoef(y_true, y_pred)[0, 1])
+
+
+def _regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, Any]:
+    residuals = np.abs(y_true - y_pred)
+    return {
+        "spearman": round(_spearman(y_true, y_pred), 4),
+        "pearson": round(_pearson(y_true, y_pred), 4),
+        "mae": round(float(mean_absolute_error(y_true, y_pred)), 4),
+        "rmse": round(float(np.sqrt(mean_squared_error(y_true, y_pred))), 4),
+        "r2": round(float(r2_score(y_true, y_pred)), 4),
+        "residual_p90": round(float(np.quantile(residuals, 0.9)), 4),
+        "residual_p50": round(float(np.quantile(residuals, 0.5)), 4),
+        "outcome_sd": round(float(np.std(y_true)), 4),
+    }
+
+
+def train_regression(
+    X: pd.DataFrame,
+    y: pd.Series,
+    *,
+    model: str = "gbr",
+    test_size: float = 0.3,
+    cross_validate: int = 0,
+    intervals: bool = True,
+    **params: Any,
+) -> TrainingResult:
+    """Fit a regressor on ``X``/``y`` and score it on a held-out split.
+
+    The split is random rather than stratified, because the target is
+    continuous. ``metrics`` carries Spearman's rho first: the growth values are
+    normalised residuals whose absolute scale means little, so how well the
+    model *ranks* isolates is what the paper reports and what a user can act on.
+    """
+    spec = resolve_regressor(model)
+    if not 0.0 < test_size < 1.0:
+        raise InputError("--test-size must be between 0 and 1 (it is the held-out fraction).")
+    values = y.to_numpy(dtype=np.float64)
+    if len(values) < 10:
+        raise InputError(
+            f"Only {len(values)} isolates have this measurement; at least 10 are "
+            "needed to train and score a regression model."
+        )
+    if float(np.std(values)) == 0.0:
+        raise InputError(
+            "Every isolate has the same measurement for this condition, so there "
+            "is nothing to learn."
+        )
+
+    pipeline = build_regressor(spec, **params)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X.to_numpy(dtype=np.float32),
+        values,
+        test_size=test_size,
+        random_state=RANDOM_STATE,
+    )
+    started = time.time()
+    pipeline.fit(X_train, y_train)
+    elapsed = time.time() - started
+
+    y_pred = np.asarray(pipeline.predict(X_test), dtype=np.float64).ravel()
+    metrics = _regression_metrics(y_test, y_pred)
+    metrics["fit_seconds"] = round(elapsed, 2)
+    metrics["test_size"] = test_size
+    metrics["baseline_mae"] = round(
+        float(mean_absolute_error(y_test, np.full_like(y_test, float(np.mean(y_train))))), 4
+    )
+
+    extras: dict[str, Any] = {}
+    if intervals and spec.key == "gbr":
+        for name, quantile in (("q05", 0.05), ("q95", 0.95)):
+            companion = Pipeline([("model", _build_quantile_gbr(quantile=quantile, **params))])
+            companion.fit(X_train, y_train)
+            extras[name] = companion
+        low = np.asarray(extras["q05"].predict(X_test), dtype=float)
+        high = np.asarray(extras["q95"].predict(X_test), dtype=float)
+        inside = np.mean((y_test >= low) & (y_test <= high))
+        metrics["interval"] = {
+            "kind": "quantile regression (5th-95th percentile)",
+            "nominal_coverage": 0.9,
+            "observed_coverage": round(float(inside), 4),
+            "median_width": round(float(np.median(high - low)), 4),
+        }
+
+    if cross_validate and cross_validate > 1:
+        splitter = KFold(n_splits=int(cross_validate), shuffle=True, random_state=RANDOM_STATE)
+        folds = []
+        matrix = X.to_numpy(dtype=np.float32)
+        for train_idx, test_idx in splitter.split(matrix):
+            fold = build_regressor(spec, **params)
+            fold.fit(matrix[train_idx], values[train_idx])
+            folds.append(
+                _spearman(values[test_idx], np.asarray(fold.predict(matrix[test_idx])).ravel())
+            )
+        metrics["cross_validation"] = {
+            "folds": int(cross_validate),
+            "spearman_mean": round(float(np.mean(folds)), 4),
+            "spearman_std": round(float(np.std(folds)), 4),
+            "spearman_folds": [round(float(s), 4) for s in folds],
+        }
+
+    return TrainingResult(
+        pipeline=pipeline,
+        metrics=metrics,
+        n_train=int(len(y_train)),
+        n_test=int(len(y_test)),
+        extras=extras,
+    )
+
+
+def regression_interval(
+    pipeline: Pipeline,
+    values: np.ndarray,
+    *,
+    extras: dict[str, Any] | None = None,
+) -> tuple[np.ndarray, np.ndarray, str] | None:
+    """A per-sample prediction interval, by whichever means the model supports.
+
+    In order of preference: the two quantile regressors trained beside a boosted
+    model; the spread of a random forest's own trees, which are draws from the
+    same distribution; nothing, in which case the caller falls back to the width
+    of the held-out residuals.
+    """
+    if extras and "q05" in extras and "q95" in extras:
+        low = np.asarray(extras["q05"].predict(values), dtype=float)
+        high = np.asarray(extras["q95"].predict(values), dtype=float)
+        # A quantile model is fitted independently of its partner, so on a few
+        # genomes the two can cross. Ordering them keeps the interval an interval.
+        return np.minimum(low, high), np.maximum(low, high), "quantile regression"
+    estimator = pipeline.named_steps.get("model")
+    if isinstance(estimator, RandomForestRegressor):
+        prepared = values
+        if "scale" in pipeline.named_steps:
+            prepared = pipeline.named_steps["scale"].transform(values)
+        per_tree = np.stack([tree.predict(prepared) for tree in estimator.estimators_])
+        return (
+            np.quantile(per_tree, 0.05, axis=0),
+            np.quantile(per_tree, 0.95, axis=0),
+            "spread across the forest's trees",
+        )
+    return None
+
+
+def regression_spread(pipeline: Pipeline, values: np.ndarray) -> np.ndarray | None:
+    """Per-sample disagreement between the members of an ensemble regressor.
+
+    For a random forest this is the standard deviation across its trees. For a
+    boosted model the trees are not interchangeable, so the spread is taken over
+    the last fifth of the boosting stages, which shows how settled the
+    prediction was by the end of training. Linear models have no members and get
+    ``None``; their interval comes from the held-out residuals instead.
+    """
+    estimator = pipeline.named_steps.get("model")
+    if estimator is None:
+        return None
+    prepared = values
+    if "scale" in pipeline.named_steps:
+        prepared = pipeline.named_steps["scale"].transform(values)
+    if isinstance(estimator, RandomForestRegressor):
+        per_tree = np.stack([tree.predict(prepared) for tree in estimator.estimators_])
+        return np.std(per_tree, axis=0)
+    if isinstance(estimator, GradientBoostingRegressor):
+        stages = list(estimator.staged_predict(prepared))
+        if len(stages) < 5:
+            return None
+        tail = np.stack(stages[-max(2, len(stages) // 5) :])
+        return np.std(tail, axis=0)
+    return None

@@ -1,10 +1,11 @@
 """Quality control on what the user hands PanPred.
 
-A resistance prediction made from a contaminated, truncated or simply wrong-species
-assembly is not a wrong answer so much as a meaningless one, and nothing in the
-model will say so: a gradient boosted tree given a *Klebsiella* assembly will
-return a confident probability. These checks exist so that the software, not the
-user, notices first.
+PanPred predicts resistance in *Escherichia coli*, and every model it ships is
+trained on *E. coli* genomes. A prediction made from a contaminated, truncated
+or simply wrong-species assembly is not a wrong answer so much as a meaningless
+one, and nothing in the model will say so: a gradient boosted tree still returns
+a confident probability when the genome it was given is not the species it
+knows. These checks exist so that the software, not the user, notices first.
 
 Thresholds are for *Escherichia coli* short-read assemblies and come from the
 values the species' own assemblies cluster around: a genome of roughly 5.0 Mb,
