@@ -396,6 +396,31 @@ The training data has to be supplied again: a bundle stores the model, not the
 | `--annotation` | | Roary `gene_presence_absence.csv` |
 | `-o, --output` | | write the full report as JSON |
 
+### `panpred panel`
+
+Builds the reference panel that predicting from an assembly needs, out of
+Roary's per-cluster sequences.
+
+```bash
+panpred panel pan_genome_sequences.zip -o pan_genome_reference.fa
+panpred panel path/to/pan_genome_sequences/          # a directory works too
+```
+
+| Option | Meaning |
+|---|---|
+| `source` | `pan_genome_sequences` directory, or a `.zip` of one |
+| `-o, --output` | panel to write (default `pan_genome_reference.fa`) |
+| `--model-file` | restrict to these models' clusters |
+| `--model-dir` | restrict to the clusters of the models in this directory |
+| `--all-clusters` | keep every cluster, not only the ones the models use |
+
+One representative per cluster -- the first sequence in its file -- with
+alignment gaps removed. By default the panel is restricted to the clusters the
+models actually predict from, because the published sequences include the core
+genome, which no model uses; the command reports how much of the models'
+feature space the panel covers, and warns if it is under half, which usually
+means the sequences and the models come from different pan-genomes.
+
 ### `panpred qc`
 
 ```
@@ -770,9 +795,22 @@ A nucleotide FASTA with one representative per gene cluster. Roary's
 `>SAMPLE_00123 cluster_name` and both parts are considered when matching cluster
 names.
 
+If what you have is Roary's `pan_genome_sequences` instead -- one aligned FASTA
+per cluster, which is how the data for this study was published -- build the
+panel from it:
+
+```bash
+panpred panel pan_genome_sequences.zip -o pan_genome_reference.fa
+```
+
+See [`panpred panel`](#panpred-panel).
+
 ### External data from the paper
 
-- [Pan-genome sequences](https://data.mendeley.com/datasets/t2pzcb37y8/1)
+- [Pan-genome sequences](https://data.mendeley.com/datasets/t2pzcb37y8/1) --
+  `pan_genome_sequences.zip` is the input to `panpred panel`. Mendeley serves
+  this through a browser check, so download it in a browser rather than with
+  `curl` or `wget`.
 - [Assemblies for the newly sequenced genomes](https://data.mendeley.com/datasets/fhmbdc496y/1)
 
 ---

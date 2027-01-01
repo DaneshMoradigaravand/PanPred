@@ -384,6 +384,53 @@ def cmd_qc(args: argparse.Namespace) -> int:
     return 1 if qc_module.merge(reports).value == "fail" else 0
 
 
+def cmd_panel(args: argparse.Namespace) -> int:
+    from panpred.bundle import ModelBundle, default_model_dir, discover_models
+    from panpred.panel import build
+
+    keep: set[str] | None = None
+    matched_against = None
+    if not args.all_clusters:
+        # Restrict to the clusters the models actually use: the published
+        # sequences include the core genome, which no model predicts from.
+        paths = [Path(p) for p in (args.model_file or [])]
+        if not paths:
+            paths = discover_models(args.model_dir or default_model_dir())
+        columns: set[str] = set()
+        for path in paths:
+            try:
+                columns.update(ModelBundle.load(path).space.gene_columns)
+            except PanPredError as exc:
+                print(f"note: skipping {Path(path).name}: {exc}", file=sys.stderr)
+        if columns:
+            keep = columns
+            matched_against = len(paths)
+
+    result = build(args.source, args.output, keep=keep)
+    payload = result.summary()
+    if keep is not None:
+        payload["model_clusters"] = len(keep)
+        payload["covered"] = round(result.clusters / len(keep), 4) if keep else None
+        payload["models_read"] = matched_against
+    _print(payload, args.json)
+    if not args.json:
+        print(f"Wrote {result.path}")
+        print(f"  {result.clusters} cluster representatives from {result.sources} files")
+        if result.skipped_empty:
+            print(f"  {result.skipped_empty} cluster(s) held no sequence and were skipped")
+        if keep is not None:
+            missing = len(keep) - result.clusters
+            print(f"  covers {result.clusters} of {len(keep)} clusters the models use", end="")
+            print(f" ({missing} not in the source)" if missing else "")
+            if result.clusters < 0.5 * len(keep):
+                print(
+                    "  warning: less than half the model's clusters were found. Is this "
+                    "the pan-genome the models were trained on?",
+                    file=sys.stderr,
+                )
+    return 0
+
+
 def cmd_info(args: argparse.Namespace) -> int:
     from panpred.annotate import catalogue_size
     from panpred.bundle import ModelBundle, default_model_dir, discover_models
@@ -645,6 +692,33 @@ def build_parser() -> argparse.ArgumentParser:
     qc.add_argument("fasta", nargs="+", help="assembly FASTA file(s)")
     _add_common(qc)
     qc.set_defaults(func=cmd_qc)
+
+    # ---- panel
+    panel = subparsers.add_parser(
+        "panel",
+        help="build a reference panel from Roary's per-cluster sequences",
+        description=(
+            "Turn Roary's pan_genome_sequences (a directory, or the .zip published "
+            "with a study) into the pan_genome_reference.fa that predicting from an "
+            "assembly needs. One representative per cluster, alignment gaps removed."
+        ),
+    )
+    panel.add_argument(
+        "source",
+        help="pan_genome_sequences directory, or a .zip of one",
+    )
+    panel.add_argument(
+        "-o", "--output", default="pan_genome_reference.fa", help="panel to write"
+    )
+    panel.add_argument("--model-file", nargs="+", help="restrict to these models' clusters")
+    panel.add_argument("--model-dir", help="restrict to the clusters of models in here")
+    panel.add_argument(
+        "--all-clusters",
+        action="store_true",
+        help="keep every cluster, not only the ones the models use",
+    )
+    _add_common(panel)
+    panel.set_defaults(func=cmd_panel)
 
     # ---- info
     info = subparsers.add_parser(
