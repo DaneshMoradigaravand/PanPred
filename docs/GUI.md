@@ -175,6 +175,20 @@ trained on. Needed only for assembly or pasted input. The line underneath says
 whether a panel is already configured (via `--panel` or `$PANPRED_PANEL`), in
 which case you can leave this empty.
 
+The models that ship with PanPred were trained on the pan-genome of the
+collection in the paper, whose sequences are published as
+[pan_genome_sequences.zip](https://data.mendeley.com/datasets/t2pzcb37y8/1).
+Download that in a browser — the site runs a browser check, so `curl` gets a
+403 — and turn it into a panel once:
+
+```bash
+panpred panel ~/Downloads/pan_genome_sequences.zip -o ~/pan_genome_reference.fa
+```
+
+Then point the app at it, here or with `panpred gui --panel ~/pan_genome_reference.fa`.
+Without a panel the app still works: gene presence/absence tables and the
+bundled example need no panel at all.
+
 **k-mer length** (default 31). How long the exact matches have to be. Lower it
 to about 21 for a fragmented or divergent assembly; raise it for more
 specificity.
@@ -286,7 +300,8 @@ instance. Reinstall, or point the app at a directory of your own with
 `--model-dir`. See [step 2](#step-2--antibiotics).
 
 **"Predicting from an assembly needs a reference panel."** Upload one in step 4,
-or switch step 1 to a gene presence/absence table.
+or switch step 1 to a gene presence/absence table. To build the panel for the
+models that ship with PanPred, see [step 4](#step-4--options).
 
 **Every gene call comes back absent.** The panel does not match the model's
 pan-genome, or `k` is too long for a fragmented assembly. Try `k = 21` and a
