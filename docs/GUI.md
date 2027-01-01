@@ -217,6 +217,42 @@ canonical resistance determinants flagged.
 
 ---
 
+## Reading the strain panel
+
+When you upload an assembly, the results open with a **Strain** panel above the
+predictions. It says what the genome is before any model is asked about it.
+
+The banner across the top is the species verdict. Green means *E. coli* and the
+models apply. Red means they do not — an assembly that is confidently some other
+species is refused by the input checks rather than answered, because every model
+PanPred ships is an *E. coli* model and none of them would say so in the number
+they returned.
+
+Below it:
+
+- **Sequence type** — the PubMLST Achtman ST and its clonal complex, with the
+  seven-allele profile underneath. `novel` means every locus was found but the
+  combination is not registered, or one locus matched no known allele; a `~` in
+  the profile marks the nearest allele rather than a match.
+- **Phylo-group** — the Clermont group, with a line on what that group usually
+  means. This is the label most of the *E. coli* literature is organised around.
+- **Resistance genes (CARD)** and **Virulence genes (VFDB)** — the genes the
+  assembly carries, as chips. Hover one for its description and the identity it
+  matched at. Named genes come before anonymous locus tags, so the recognisable
+  ones are the ones you see first.
+
+The gene lists answer a different question from the predictions above them. A
+model works from the whole accessory genome and can call an isolate resistant
+with no recognised gene present; the list says which recognised genes are there.
+Where they disagree, that is worth looking at rather than worth resolving.
+
+Many CARD hits are intrinsic to *E. coli* rather than acquired — the *acrAB* and
+*emr* efflux systems, the chromosomal AmpC, *marA*. Both K-12 and O157:H7 carry
+51 of them. The interesting genes are the ones not on every genome.
+
+The panel appears only for assembly input; a presence/absence table has no
+sequence to type.
+
 ## Reading the results
 
 ![Results in the PanPred interface](images/gui_results.png)

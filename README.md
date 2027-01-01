@@ -32,12 +32,13 @@ line, or from Python.
 5. [Use it](#use-it)
 6. [What you get back](#what-you-get-back)
 7. [Which genes drove the call](#which-genes-drove-the-call)
-8. [Quality control](#quality-control)
-9. [Manual](#manual)
-10. [Data and supplementary files](#data-and-supplementary-files)
-11. [Development](#development)
-12. [What changed](#what-changed)
-13. [Contact](#contact)
+8. [Typing an assembly](#typing-an-assembly)
+9. [Quality control](#quality-control)
+10. [Manual](#manual)
+11. [Data and supplementary files](#data-and-supplementary-files)
+12. [Development](#development)
+13. [What changed](#what-changed)
+14. [Contact](#contact)
 
 ---
 
@@ -223,12 +224,15 @@ panpred train \
     --drug CIP --input-model G --model gb \
     --output models/
 
-# predict for a genome of your own
-panpred predict \
-    --fasta my_isolate.fasta \
-    --panel pan_genome_reference.fa \
-    --model-dir models/ \
-    --output predictions.csv
+# predict for a genome of your own -- nothing else needed, PanPred ships
+# both the models and the reference panel the assembly is called against
+panpred predict --fasta my_isolate.fasta --output predictions.csv
+
+# the same, with the strain typed alongside the prediction
+panpred predict --fasta my_isolate.fasta --typing
+
+# what the genome is, on its own
+panpred type my_isolate.fasta
 
 # or, if you have already run Roary
 panpred predict --features gene_presence_absence.Rtab --model-dir models/
@@ -313,6 +317,40 @@ ResFinder screens of this very collection, which are in
 
 ---
 
+## Typing an assembly
+
+```bash
+panpred type my_isolate.fasta
+```
+
+A prediction only means something once you know what the genome is, so PanPred
+answers that first, from the assembly alone and with everything it needs already
+inside the package.
+
+| | |
+| --- | --- |
+| **Species** | Is this *E. coli*? From the Clermont *Escherichia* control, the *E. albertii* and *E. fergusonii* markers, and whether the seven *E. coli* MLST loci type at all. |
+| **Sequence type** | The PubMLST Achtman seven-locus ST, by exact allele match. A novel locus is reported as novel, with its nearest allele, rather than guessed at. |
+| **Phylo-group** | The Clermont group — A, B1, B2, C, D, E, F, G and the cryptic clades — by in-silico PCR with the published primer set. |
+| **Resistance genes** | Acquired and intrinsic genes from CARD. |
+| **Virulence genes** | From the VFDB *E. coli* set. |
+
+On genomes with published answers: K-12 MG1655 comes back *E. coli* ST10,
+phylo-group A; O157:H7 Sakai comes back *E. coli* ST11, phylo-group E, carrying
+*stx1*, *stx2*, *eae* and *tir*. A *Salmonella* and a *Staphylococcus* are both
+refused as not *E. coli* — the *Salmonella* is the case that matters, because at
+4.8 Mb and 52% GC it passes the size and GC checks without trouble.
+
+The gene screens answer a different question from the models. A model predicts
+the phenotype from the whole accessory genome and can call an isolate resistant
+with no recognised gene present at all; the screen says which recognised genes
+are there. Where the two disagree, that is the interesting part.
+
+**[docs/TYPING.md](docs/TYPING.md)** covers all of it, including why genes are
+called at an identity threshold rather than a containment one.
+
+---
+
 ## Quality control
 
 ```bash
@@ -329,17 +367,22 @@ panpred qc my_isolate.fasta
 | ambiguous bases | > 0.1% | > 2% |
 | gene call rate | < 5% or > 98% present | < 1% present |
 | feature coverage | < 70% | < 30% |
+| species | cannot confirm *E. coli* | confidently not *E. coli* |
 
 Failures are refused rather than answered; `--qc strict`, `--qc off` and
 `--force` change that. Every PanPred model is an *Escherichia coli* model: hand
 one an assembly from some other species and it still returns a confident
 probability, with nothing in the number to say the input was wrong. That is why
-these checks run before the model does.
+these checks run before the model does, and why the species check is the one
+that matters most — the rows above it are all satisfied by plenty of genomes
+that are not *E. coli*.
 
 ---
 
 ## Manual
 
+- **[docs/TYPING.md](docs/TYPING.md)** — species, sequence type, phylo-group
+  and gene profiles: what each one is based on and how far to trust it.
 - **[docs/MANUAL.md](docs/MANUAL.md)** — every command and option, worked
   examples with real output, the input file formats, how to read the
   uncertainty, and how to build the installer yourself.
@@ -392,6 +435,31 @@ python tools/render_assets.py
 ---
 
 ## What changed
+
+### 1.3
+
+- **Predicting from an assembly needs nothing else.** The reference panel built
+  from the study's published `pan_genome_sequences` archive now ships with
+  PanPred: 19,587 gene clusters, covering 99.9% of what the resistance models use
+  and all of what the growth models use. `--panel` still overrides it.
+- **`panpred type`**: species confirmation, MLST sequence type, Clermont
+  phylo-group, and CARD and virulence gene profiles, all from the assembly and
+  all from data packed inside the software. Also available as `panpred predict
+  --typing`, and as a **Strain** panel in the app.
+- **Quality control confirms the species.** An assembly that is confidently not
+  *E. coli* is now refused rather than answered. Size and GC could never do this:
+  a *Salmonella* sits inside both bands.
+- **Gene calling fixed.** It cut on raw k-mer containment, which at k=31 quietly
+  demanded about 99.3% nucleotide identity and so lost genes that divergent
+  strains plainly carry — K-12 called 1,203 clusters and the larger O157:H7
+  Sakai only 722. Calling on identity gives 2,886 and 3,500. Use `--threshold`
+  for the old behaviour.
+- **Growth models retrained** on the genes the shipped panel can call, so an
+  assembly gets full feature coverage instead of a quarter of the features
+  silently reading as absent. It cost nothing: mean Spearman 0.498 against 0.497.
+- **`panpred panel` reads the published archive.** It could not before: the zip
+  holds one gzipped file per cluster and the builder only understood
+  uncompressed ones.
 
 ### 1.2
 

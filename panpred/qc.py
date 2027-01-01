@@ -141,8 +141,56 @@ def _band(
     return QCCheck(name, Status.PASS, value, expected, f"{shown}")
 
 
-def check_assembly(records: Iterable[SequenceRecord], sample: str = "sample") -> QCReport:
-    """Run every assembly-level check."""
+def check_species(records: list[SequenceRecord], sample: str = "sample") -> QCCheck:
+    """Is this assembly actually *E. coli*?
+
+    Size and GC cannot answer this. A *Salmonella* assembly is 4.8 Mb at 52% GC
+    and passes both bands comfortably, and every model PanPred ships would then
+    return a confident probability about a genome it has never seen the like of.
+    The answer comes from :mod:`panpred.straintyping`: the *Escherichia* control
+    amplicon, the two markers that separate *E. albertii* and *E. fergusonii*,
+    and whether the seven *E. coli* MLST loci can be typed at all.
+    """
+    from panpred.straintyping import identify_species
+
+    result = identify_species(records)
+    detail = "; ".join(result.evidence if result.is_ecoli else result.against) or "no evidence either way"
+    if result.is_ecoli:
+        return QCCheck("species", Status.PASS, result.species, "Escherichia coli", detail)
+    if result.confident:
+        verdict = (
+            "This is not E. coli"
+            if result.species == "not Escherichia coli"
+            else f"This looks like {result.species}, not E. coli"
+        )
+        return QCCheck(
+            "species",
+            Status.FAIL,
+            result.species,
+            "Escherichia coli",
+            f"{verdict}, and every PanPred model is an E. coli model. {detail}",
+        )
+    return QCCheck(
+        "species",
+        Status.WARN,
+        result.species,
+        "Escherichia coli",
+        f"Could not confirm this is E. coli. {detail}",
+    )
+
+
+def check_assembly(
+    records: Iterable[SequenceRecord],
+    sample: str = "sample",
+    *,
+    species: bool = False,
+) -> QCReport:
+    """Run every assembly-level check.
+
+    ``species`` adds the *E. coli* confirmation, which costs a few seconds per
+    assembly because it types the MLST loci; it is off by default so that a
+    large batch is not slowed down without asking.
+    """
     records = list(records)
     report = QCReport(sample=sample)
     if not records:
@@ -278,6 +326,9 @@ def check_assembly(records: Iterable[SequenceRecord], sample: str = "sample") ->
                 "a read set or a very poor assembly.",
             )
         )
+
+    if species:
+        report.checks.append(check_species(records, sample=sample))
 
     return report
 

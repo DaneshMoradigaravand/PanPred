@@ -32,6 +32,20 @@ from panpred.errors import InputError
 DEFAULT_K = 31
 DEFAULT_THRESHOLD = 0.8
 
+#: Nucleotide identity at which a gene cluster is called present.
+#:
+#: Containment on its own is the wrong yardstick here, for the same reason it is
+#: in :mod:`panpred.straintyping`: a single substitution destroys k consecutive
+#: k-mers, so 0.8 containment at k=31 quietly demands about 99.3% identity --
+#: far stricter than the 95% identity Roary itself clusters at, so members of a
+#: cluster are missed rather than called. Measured against complete genomes it
+#: inverts the biology: K-12 called 1,203 clusters and the larger, more
+#: accessory-rich O157:H7 Sakai only 722. Thresholding on identity estimated as
+#: ``containment ** (1/k)`` puts that right -- 2,886 against 3,500 -- and named
+#: cluster recall flattens off just above 0.95, so the value sits past the knee
+#: rather than reaching into noise.
+DEFAULT_IDENTITY = 0.95
+
 _FASTA_SUFFIXES = {".fa", ".fas", ".fasta", ".fna", ".ffn", ".seq", ".txt"}
 
 # A..T -> 0..3, everything else -> 4 (invalid, breaks the k-mer window).
@@ -104,6 +118,23 @@ def iter_fasta(path: str | os.PathLike[str]) -> Iterator[SequenceRecord]:
 def _make_record(header: str, chunks: list[str]) -> SequenceRecord:
     name, _, description = header.partition(" ")
     return SequenceRecord(name=name or header, description=description.strip(), sequence="".join(chunks))
+
+
+#: The panel shipped with PanPred, beside the models it serves.
+DEFAULT_PANEL_NAME = "pan_genome_reference.fa.gz"
+
+
+def default_panel_path() -> Path | None:
+    """The reference panel shipped with PanPred, if it travelled with it.
+
+    Built from the ``pan_genome_sequences`` archive published with the study,
+    restricted to the clusters the shipped models actually use. Its presence is
+    what lets ``panpred predict --fasta`` work on a bare assembly with nothing
+    else supplied; ``--panel`` still overrides it, which is what you want when
+    predicting with a model you trained on your own Roary run.
+    """
+    path = Path(__file__).resolve().parent / "pretrained" / DEFAULT_PANEL_NAME
+    return path if path.is_file() else None
 
 
 def looks_like_fasta(filename: str) -> bool:
@@ -212,13 +243,22 @@ class ReferencePanel:
         self,
         records: Iterable[SequenceRecord],
         *,
-        threshold: float = DEFAULT_THRESHOLD,
+        threshold: float | None = None,
+        identity: float = DEFAULT_IDENTITY,
     ) -> tuple[pd.Series, pd.Series]:
         """Call presence/absence for one assembly.
+
+        A cluster is called present when the assembly matches its representative
+        at ``identity`` or better. Pass ``threshold`` instead to cut on raw k-mer
+        containment, which is what earlier versions did.
 
         Returns the 0/1 calls and the raw containment fraction per cluster, so
         the GUI can show how marginal a call was.
         """
+        if threshold is None:
+            if not 0.0 < identity <= 1.0:
+                raise InputError("Identity must be greater than 0 and at most 1.")
+            threshold = identity**self.k
         if not 0.0 < threshold <= 1.0:
             raise InputError("Containment threshold must be greater than 0 and at most 1.")
         reference = genome_kmers(records, self.k)
@@ -250,7 +290,8 @@ def call_presence_absence(
     fasta_paths: Iterable[str | os.PathLike[str]],
     panel: ReferencePanel,
     *,
-    threshold: float = DEFAULT_THRESHOLD,
+    threshold: float | None = None,
+    identity: float = DEFAULT_IDENTITY,
     sample_names: Iterable[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Call presence/absence for several assemblies at once."""
@@ -262,7 +303,7 @@ def call_presence_absence(
     fractions: dict[str, pd.Series] = {}
     for name, path in zip(names, paths):
         records = parse_fasta(path)
-        call, fraction = panel.call(records, threshold=threshold)
+        call, fraction = panel.call(records, threshold=threshold, identity=identity)
         calls[name] = call
         fractions[name] = fraction
     return (

@@ -351,6 +351,7 @@ class PredictionOutcome:
     qc: list[dict] = field(default_factory=list)
     skipped: dict[str, str] = field(default_factory=dict)
     explanations: dict[str, list[dict]] = field(default_factory=dict)
+    typing: dict[str, dict] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
 
@@ -363,12 +364,14 @@ def predict(
     structure: str | os.PathLike[str] | None = None,
     year: float | None = None,
     k: int = genecalling.DEFAULT_K,
-    threshold: float = genecalling.DEFAULT_THRESHOLD,
+    threshold: float | None = None,
+    identity: float = genecalling.DEFAULT_IDENTITY,
     sample_names: Sequence[str] | None = None,
     qc_mode: str = "normal",
     force: bool = False,
     explain_samples_flag: bool = False,
     roary_csv: str | os.PathLike[str] | None = None,
+    typing: bool = False,
 ) -> PredictionOutcome:
     """Predict with one or more model bundles.
 
@@ -385,15 +388,24 @@ def predict(
     gene_table: pd.DataFrame | None = None
     containment: pd.DataFrame | None = None
     assemblies: dict[str, dict] = {}
+    typed: dict[str, dict] = {}
 
     fasta_paths = [Path(p) for p in (fasta or [])]
     if fasta_paths:
+        shipped = genecalling.default_panel_path()
         if panel is None:
-            raise InputError(
-                "Predicting from an assembly needs a reference panel of gene "
-                "cluster sequences (--panel), such as Roary's "
-                "pan_genome_reference.fa. Alternatively pass a ready-made "
-                "presence/absence table with --features."
+            panel = shipped
+            if panel is None:
+                raise InputError(
+                    "Predicting from an assembly needs a reference panel of gene "
+                    "cluster sequences (--panel), such as Roary's "
+                    "pan_genome_reference.fa. PanPred ships one, but it did not "
+                    "travel with this installation. Alternatively pass a "
+                    "ready-made presence/absence table with --features."
+                )
+        if shipped is not None and Path(panel).resolve() == shipped.resolve():
+            notes.append(
+                f"Using the reference panel shipped with PanPred ({Path(panel).name})."
             )
         wanted: set[str] = set()
         for bundle in bundles:
@@ -410,7 +422,7 @@ def predict(
             records = genecalling.parse_fasta(path)
             assemblies[name] = genecalling.assembly_summary(records)
             if qc_mode != "off":
-                report = qc.check_assembly(records, sample=name)
+                report = qc.check_assembly(records, sample=name, species=True)
                 qc_reports.append(report)
                 notes.append(report.summary_line())
                 blocked = not report.passed or (
@@ -419,6 +431,10 @@ def predict(
                 if blocked and not force:
                     skipped[name] = report.summary_line()
                     continue
+            if typing:
+                from panpred.straintyping import type_assembly
+
+                typed[name] = type_assembly(records, sample=name).to_dict()
             keep_paths.append(path)
             keep_names.append(name)
         if not keep_paths:
@@ -428,7 +444,7 @@ def predict(
                 + "\nRe-run with --force to predict anyway, or --qc off to skip the checks."
             )
         gene_table, containment = genecalling.call_presence_absence(
-            keep_paths, reference, threshold=threshold, sample_names=keep_names
+            keep_paths, reference, threshold=threshold, identity=identity, sample_names=keep_names
         )
         if qc_mode != "off":
             expected = max((len(b.space.gene_columns) for b in bundles), default=None)
@@ -439,10 +455,15 @@ def predict(
                 qc_reports.append(report)
                 if report.problems():
                     notes.append(report.summary_line())
-        notes.append(
-            f"Called gene presence/absence with k={k} and a containment "
-            f"threshold of {threshold:g}."
-        )
+        if threshold is None:
+            notes.append(
+                f"Called gene presence/absence with k={k}, at {identity:g} nucleotide identity."
+            )
+        else:
+            notes.append(
+                f"Called gene presence/absence with k={k} and a containment "
+                f"threshold of {threshold:g}."
+            )
 
     if features is not None:
         table = _data.read_gene_table(features)
@@ -507,6 +528,7 @@ def predict(
         qc=[r.to_dict() for r in qc_reports],
         skipped=skipped,
         explanations=explanations,
+        typing=typed,
         notes=notes,
     )
 
