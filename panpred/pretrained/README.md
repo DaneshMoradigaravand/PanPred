@@ -1,8 +1,9 @@
 # The models that come with PanPred
 
-Forty-four models, so that a prediction needs no training. They are loaded
-automatically: the application finds them inside its own bundle, and a pip
-install finds them in the package.
+Forty-four models and the reference panel they are predicted through, so that a
+prediction needs neither training nor a pipeline. They are loaded automatically:
+the application finds them inside its own bundle, and a pip install finds them
+in the package.
 
 - **11 resistance models**, one per antibiotic, answering the 2018 question:
   susceptible or resistant at a clinical breakpoint. Described below.
@@ -11,6 +12,21 @@ install finds them in the package.
   Their metrics, and the five conditions left out, are in
   [`growth_models.json`](growth_models.json); the story is in
   [docs/GROWTH.md](../../docs/GROWTH.md).
+- **`pan_genome_reference.fa.gz`**, the reference panel: one representative
+  sequence for each of 19,587 gene clusters, built with `panpred panel` from the
+  `pan_genome_sequences` archive published with the 2018 study and restricted to
+  the clusters these models use. It is what turns a raw assembly into the
+  presence/absence vector a model expects, so `panpred predict --fasta` needs
+  nothing else. It covers 99.9% of the resistance models' clusters and all of
+  the growth models'.
+
+  The growth models were retrained for 1.3 on the genes this panel can call. The
+  two studies are separate Roary runs and cluster names do not carry between
+  them, so a quarter of the growth features could never be called from an
+  assembly and would have read as absent on every genome. Restricting the models
+  to the callable genes cost nothing measurable -- mean Spearman 0.498 against
+  0.497 over the 33 conditions, better in 18 of them -- and it means an assembly
+  now gets full feature coverage rather than a silent hole.
 
 ## How the resistance models were made
 

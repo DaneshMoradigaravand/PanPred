@@ -106,12 +106,18 @@ def test_predict_from_fasta(model_dir, panel_file, assembly_file, capsys):
     assert "blaTEM" in genes
 
 
-def test_predict_from_fasta_without_a_panel_explains_why(model_dir, assembly_file, capsys):
-    code = main(
-        ["predict", "--fasta", str(assembly_file), "--model-dir", str(model_dir)]
-    )
-    assert code == 2
-    assert "reference panel" in capsys.readouterr().err
+def test_predict_from_fasta_falls_back_to_the_shipped_panel(model_dir, assembly_file, capsys):
+    """An assembly alone is enough: PanPred ships a panel to call genes against.
+
+    The models in this fixture are trained on synthetic clusters the shipped
+    panel has never heard of, so the prediction itself is meaningless here --
+    what matters is that the panel is found and used rather than demanded.
+    """
+    from panpred.genecalling import default_panel_path
+
+    assert default_panel_path() is not None, "the shipped panel did not travel with the package"
+    main(["predict", "--fasta", str(assembly_file), "--model-dir", str(model_dir), "--qc", "off"])
+    assert "panel shipped with PanPred" in capsys.readouterr().out
 
 
 def test_qc_blocks_a_bad_assembly(model_dir, panel_file, tmp_path, capsys):
@@ -246,15 +252,16 @@ def test_api_predicts_from_an_upload(client, panel_file, assembly_file):
     assert payload["explanations"]
 
 
-def test_api_rejects_a_fasta_without_a_panel(client, assembly_file):
+def test_api_uses_the_shipped_panel_when_none_is_uploaded(client, assembly_file):
+    """Uploading an assembly on its own works; the page needs no panel file."""
     with assembly_file.open("rb") as handle:
         response = client.post(
             "/api/predict",
             files={"files": (assembly_file.name, handle)},
             data={"qc_mode": "off"},
         )
-    assert response.status_code == 400
-    assert "reference panel" in response.json()["detail"]
+    assert response.status_code == 200
+    assert any("shipped with PanPred" in note for note in response.json()["notes"])
 
 
 def test_api_predicts_from_pasted_sequences(client, panel_file, assembly_file):

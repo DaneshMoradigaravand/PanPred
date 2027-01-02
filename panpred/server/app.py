@@ -24,7 +24,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from panpred import DRUG_NAMES, __version__, workflow
+from panpred import DRUG_NAMES, __version__, genecalling, workflow
 from panpred import qc as qc_module
 from panpred.annotate import catalogue_size
 from panpred.bundle import ModelBundle, default_model_dir, discover_models, summarise
@@ -129,7 +129,8 @@ def create_app(
         pasted: str = Form(default=""),
         use_example: bool = Form(default=False),
         year: str = Form(default=""),
-        threshold: float = Form(default=0.8),
+        threshold: str = Form(default=""),
+        identity: float = Form(default=genecalling.DEFAULT_IDENTITY),
         kmer: int = Form(default=31),
         qc_mode: str = Form(default="normal"),
         force: bool = Form(default=False),
@@ -215,11 +216,13 @@ def create_app(
                     panel=panel_path,
                     year=float(year) if year.strip() else None,
                     k=int(kmer),
-                    threshold=float(threshold),
+                    threshold=float(threshold) if str(threshold).strip() else None,
+                    identity=float(identity),
                     qc_mode=qc_mode,
                     force=bool(force),
                     explain_samples_flag=bool(explain),
                     sample_names=sample_names or None,
+                    typing=bool(fasta_paths),
                 )
             except PanPredError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -232,6 +235,7 @@ def create_app(
             "qc_summary": _qc_summary(outcome.qc),
             "skipped": outcome.skipped,
             "explanations": outcome.explanations,
+            "typing": outcome.typing,
             "notes": ([example_note] if example_note else []) + list(outcome.notes),
             "csv": outcome.table.to_csv(index=False),
         }
@@ -303,13 +307,19 @@ def example_features(kind: str = "phenotype") -> Path | None:
 
 
 def _default_panel() -> Path | None:
+    """The panel the page will use when the user uploads none.
+
+    A panel beside the app or named in the environment wins, because someone who
+    put one there meant it. Otherwise the one shipped inside PanPred is used, so
+    an assembly can be dropped on the page and predicted with nothing else.
+    """
     env = os.environ.get("PANPRED_PANEL")
     if env and Path(env).is_file():
         return Path(env)
     for candidate in (Path.cwd() / "pan_genome_reference.fa", Path.cwd() / "panel.fa"):
         if candidate.is_file():
             return candidate
-    return None
+    return genecalling.default_panel_path()
 
 
 def _qc_summary(reports: list[dict]) -> dict:

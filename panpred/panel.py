@@ -14,6 +14,7 @@ collection in the paper.
 
 from __future__ import annotations
 
+import gzip
 import os
 import re
 import zipfile
@@ -26,8 +27,23 @@ from panpred.genecalling import iter_fasta
 
 #: Roary writes one of these per cluster.
 ALIGNMENT_SUFFIXES = (".fa.aln", ".aln", ".fa", ".fasta", ".fas")
+#: Published archives are often gzipped a file at a time, inside the zip.
+COMPRESSED_SUFFIX = ".gz"
 #: Characters Roary replaces in a cluster name when it becomes a file name.
 _FILENAME_SAFE = re.compile(r"[^A-Za-z0-9_.\-]")
+
+
+def _strip_compression(name: str) -> tuple[str, bool]:
+    """Drop a trailing ``.gz``, and say whether there was one."""
+    if name.lower().endswith(COMPRESSED_SUFFIX):
+        return name[: -len(COMPRESSED_SUFFIX)], True
+    return name, False
+
+
+def is_cluster_file(filename: str) -> bool:
+    """True for a per-cluster FASTA, gzipped or not."""
+    bare, _ = _strip_compression(Path(filename).name)
+    return bare.lower().endswith(ALIGNMENT_SUFFIXES)
 
 
 @dataclass
@@ -50,8 +66,14 @@ class PanelBuild:
 
 
 def cluster_name(filename: str) -> str:
-    """The cluster a per-cluster file belongs to, from its name."""
-    name = Path(filename).name
+    """The cluster a per-cluster file belongs to, from its name.
+
+    The data published with a study is usually gzipped a file at a time inside
+    the archive, so ``group_4229.fa.gz`` has to give up ``group_4229`` and not
+    ``group_4229.fa`` -- a cluster name that matches nothing a model was trained
+    on, which is how this goes wrong quietly rather than loudly.
+    """
+    name, _ = _strip_compression(Path(filename).name)
     for suffix in sorted(ALIGNMENT_SUFFIXES, key=len, reverse=True):
         if name.lower().endswith(suffix):
             return name[: -len(suffix)]
@@ -64,18 +86,24 @@ def _ungap(sequence: str) -> str:
 
 
 def _iter_members(source: Path) -> Iterator[tuple[str, Path | zipfile.ZipFile, str]]:
-    """Yield (cluster, container, member) for every per-cluster file in source."""
+    """Yield (cluster, container, member) for every per-cluster file in source.
+
+    A zip is opened once and the handle handed out with each member: these
+    archives hold a file per cluster -- fifty thousand of them for the published
+    collection -- and reopening one per member re-reads its central directory
+    every time, which turns a minute into an hour.
+    """
     if source.is_dir():
         for path in sorted(source.rglob("*")):
-            if path.is_file() and path.name.lower().endswith(ALIGNMENT_SUFFIXES):
+            if path.is_file() and is_cluster_file(path.name):
                 yield cluster_name(path.name), path, ""
         return
     if source.is_file() and source.suffix.lower() == ".zip":
         with zipfile.ZipFile(source) as archive:
             for info in sorted(archive.infolist(), key=lambda i: i.filename):
-                if info.is_dir() or not info.filename.lower().endswith(ALIGNMENT_SUFFIXES):
+                if info.is_dir() or not is_cluster_file(info.filename):
                     continue
-                yield cluster_name(info.filename), source, info.filename
+                yield cluster_name(info.filename), archive, info.filename
         return
     raise InputError(
         f"{source} is neither a directory of per-cluster FASTA files nor a .zip of one. "
@@ -105,8 +133,11 @@ def _first_record(text: str) -> tuple[str, str]:
 def _first_sequence(container: Path | zipfile.ZipFile, member: str) -> tuple[str, str]:
     """The first record of a per-cluster file, as (identifier, sequence)."""
     if member:
-        with zipfile.ZipFile(container) as archive, archive.open(member) as handle:
-            return _first_record(handle.read().decode("utf-8", "replace"))
+        archive = container if isinstance(container, zipfile.ZipFile) else zipfile.ZipFile(container)
+        raw = archive.read(member)
+        if _strip_compression(member)[1]:
+            raw = gzip.decompress(raw)
+        return _first_record(raw.decode("utf-8", "replace"))
     for record in iter_fasta(container):
         return record.name, record.sequence
     return "", ""

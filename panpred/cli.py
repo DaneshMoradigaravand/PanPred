@@ -299,10 +299,12 @@ def cmd_predict(args: argparse.Namespace) -> int:
         year=args.year,
         k=args.kmer,
         threshold=args.threshold,
+        identity=args.identity,
         qc_mode=args.qc,
         force=args.force,
         explain_samples_flag=args.explain,
         roary_csv=args.annotation,
+        typing=args.typing,
     )
 
     if args.output:
@@ -316,11 +318,22 @@ def cmd_predict(args: argparse.Namespace) -> int:
         "assemblies": outcome.assemblies,
         "qc": outcome.qc,
         "skipped": outcome.skipped,
+        "typing": outcome.typing,
         "notes": outcome.notes,
     }
+
     if outcome.explanations:
         payload["sample_explanations"] = outcome.explanations
     _print(payload, args.json)
+    if outcome.typing and not args.json:
+        for sample, typed in outcome.typing.items():
+            print(f"\nTyping - {sample}")
+            print(f"       species              {typed['species']['species']}")
+            cc = typed["mlst"].get("clonal_complex") or ""
+            print(f"       sequence type        {typed['mlst']['label']}{f' ({cc})' if cc else ''}")
+            print(f"       phylo-group          {typed['phylogroup']['phylogroup']}  ({typed['phylogroup_means']})")
+            print(f"       resistance genes     {len(typed['resistance_genes'])} found")
+            print(f"       virulence genes      {len(typed['virulence_genes'])} found")
 
     if not args.json:
         for note in outcome.notes:
@@ -527,7 +540,9 @@ def cmd_qc(args: argparse.Namespace) -> int:
     reports = []
     for path in args.fasta:
         records = parse_fasta(path)
-        reports.append(qc_module.check_assembly(records, sample=Path(path).name))
+        reports.append(
+            qc_module.check_assembly(records, sample=Path(path).name, species=not args.no_species)
+        )
 
     payload = {"status": qc_module.merge(reports).value, "reports": [r.to_dict() for r in reports]}
     _print(payload, args.json)
@@ -540,6 +555,66 @@ def cmd_qc(args: argparse.Namespace) -> int:
                 marker = {"pass": "ok  ", "warn": "WARN", "fail": "FAIL"}[check.status.value]
                 print(f"  {marker} {check.name:<20} {check.message}")
     return 1 if qc_module.merge(reports).value == "fail" else 0
+
+
+def _format_typing(result, *, limit: int) -> list[str]:
+    """The human-readable block for one typed assembly."""
+    from panpred.straintyping import describe_phylogroup
+
+    lines: list[str] = []
+    species = result.species
+    mark = "ok  " if species.is_ecoli else "FAIL"
+    lines.append(f"  {mark} species              {species.species}")
+    for reason in species.evidence:
+        lines.append(f"         + {reason}")
+    for reason in species.against:
+        lines.append(f"         - {reason}")
+
+    mlst = result.mlst
+    detail = f" ({mlst.clonal_complex})" if mlst.clonal_complex else ""
+    lines.append(f"       sequence type        {mlst.label}{detail}")
+    lines.append(f"       profile              {mlst.profile}  [{', '.join(mlst.loci[i].locus for i in range(len(mlst.loci)))}]")
+    if mlst.note:
+        lines.append(f"         note: {mlst.note}")
+
+    group = result.phylogroup
+    lines.append(f"       phylo-group          {group.group}  ({describe_phylogroup(group.group)})")
+    lines.append(f"       quadruplex           {group.profile}  [arpA, chuA, yjaA, TspE4.C2]")
+
+    for label, hits in (("resistance genes", result.resistance), ("virulence genes", result.virulence)):
+        lines.append(f"       {label:<20} {len(hits)} found")
+        for hit in hits[:limit]:
+            category = f"  [{hit.category}]" if hit.category else ""
+            lines.append(f"         {hit.gene:<34} {hit.identity:.3f} identity{category}")
+        if len(hits) > limit:
+            lines.append(f"         ... and {len(hits) - limit} more (--json for all)")
+    return lines
+
+
+def cmd_type(args: argparse.Namespace) -> int:
+    from panpred.genecalling import parse_fasta
+    from panpred.straintyping import type_assembly
+
+    results = []
+    for path in args.fasta:
+        if not args.quiet and not args.json:
+            print(f"Typing {Path(path).name} ...", flush=True)
+        results.append(
+            type_assembly(
+                parse_fasta(path),
+                sample=Path(path).name,
+                identity=args.identity,
+                genes=not args.no_genes,
+            )
+        )
+
+    _print({"results": [r.to_dict() for r in results]}, args.json)
+    if not args.json:
+        for result in results:
+            print(f"\n{result.sample}")
+            for line in _format_typing(result, limit=args.max_genes):
+                print(line)
+    return 0 if all(r.species.is_ecoli for r in results) else 1
 
 
 def cmd_panel(args: argparse.Namespace) -> int:
@@ -874,11 +949,19 @@ def build_parser() -> argparse.ArgumentParser:
         "-k", "--kmer", type=int, default=31, help="k-mer length for gene calling (default: 31)"
     )
     predict.add_argument(
+        "--identity",
+        type=float,
+        default=0.95,
+        help="nucleotide identity needed to call a gene cluster present "
+        "(default: 0.95)",
+    )
+    predict.add_argument(
         "-t",
         "--threshold",
         type=float,
-        default=0.8,
-        help="k-mer containment needed to call a gene present (default: 0.8)",
+        default=None,
+        help="cut on raw k-mer containment instead of identity, as versions "
+        "before 1.3 did",
     )
     predict.add_argument(
         "--qc",
@@ -895,6 +978,12 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--annotation", help="Roary gene_presence_absence.csv for annotation")
     predict.add_argument("-o", "--output", help="write predictions to this CSV")
     _add_common(predict)
+    predict.add_argument(
+        "--typing",
+        action="store_true",
+        help="also type each assembly: sequence type, phylo-group, CARD and "
+        "virulence genes (FASTA input only)",
+    )
     predict.set_defaults(func=cmd_predict)
 
     # ---- explain
@@ -933,8 +1022,46 @@ def build_parser() -> argparse.ArgumentParser:
         description="Run PanPred's assembly quality checks and report what they found.",
     )
     qc.add_argument("fasta", nargs="+", help="assembly FASTA file(s)")
+    qc.add_argument(
+        "--no-species",
+        action="store_true",
+        help="skip the E. coli confirmation, which types the MLST loci and takes "
+        "a few seconds per assembly",
+    )
     _add_common(qc)
     qc.set_defaults(func=cmd_qc)
+
+    # ---- type
+    typing = subparsers.add_parser(
+        "type",
+        help="species, sequence type, phylo-group and gene profiles from an assembly",
+        description=(
+            "Type an assembly: confirm it is Escherichia coli, call its MLST sequence "
+            "type and Clermont phylo-group, and screen it against CARD and the VFDB "
+            "E. coli virulence set. Everything needed ships with PanPred."
+        ),
+    )
+    typing.add_argument("fasta", nargs="+", help="assembly FASTA file(s)")
+    typing.add_argument(
+        "--identity",
+        type=float,
+        default=0.95,
+        help="nucleotide identity at which a CARD or virulence gene is called present "
+        "(default 0.95)",
+    )
+    typing.add_argument(
+        "--no-genes",
+        action="store_true",
+        help="skip the CARD and virulence screens; species, ST and phylo-group only",
+    )
+    typing.add_argument(
+        "--max-genes",
+        type=int,
+        default=15,
+        help="how many genes of each kind to print (default 15; --json prints all)",
+    )
+    _add_common(typing)
+    typing.set_defaults(func=cmd_type)
 
     # ---- panel
     panel = subparsers.add_parser(

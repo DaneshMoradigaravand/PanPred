@@ -152,11 +152,14 @@ without a Mac of your own.
 
 44 models ship with the package: 11 resistance models, one per antibiotic, and
 33 growth models covering six antimicrobials at three sub-inhibitory
-concentrations each, for two growth measurements. They are found automatically,
-so a fresh install predicts straight away:
+concentrations each, for two growth measurements. A reference panel of 19,587
+gene cluster sequences ships beside them. They are all found automatically, so a
+fresh install predicts straight away, from a Roary table or from a bare
+assembly:
 
 ```bash
 panpred predict --features gene_presence_absence.Rtab --output calls.csv
+panpred predict --fasta my_isolate.fasta --output calls.csv
 ```
 
 They were trained on the collection from the paper -- 1,936 isolates, 17,198
@@ -332,13 +335,30 @@ described in the same vocabulary. The thorough route is Prokka + Roary on your
 genome together with the reference collection. PanPred offers a cheaper route
 for one genome at a time: given a **reference panel** — one representative
 sequence per cluster, which is what Roary's `pan_genome_reference.fa` is — a
-cluster is called present when at least `--threshold` (default 0.8) of its
-k-mers (default `k=31`) occur in the assembly, on either strand.
+cluster is called present when the assembly matches that representative at
+`--identity` (default 0.95) or better, measured from exact k-mer containment
+(default `k=31`) on either strand.
+
+PanPred ships a panel, built from the `pan_genome_sequences` archive published
+with the study and restricted to the clusters its own models use. So
+`panpred predict --fasta isolate.fasta` works on its own, with no panel to find
+and no pipeline to run. Pass `--panel` to override it, which is what you want
+when predicting with a model you trained on your own Roary run: cluster names
+from two separate Roary runs do not mean the same thing.
+
+**On the threshold.** Up to 1.2 a cluster was called when 0.8 of its k-mers were
+present. That reads like a lenient cut and is not one: a single substitution
+destroys *k* consecutive k-mers, so at k=31 it demands about 99.3% nucleotide
+identity — far stricter than the 95% identity Roary clusters at. The effect was
+backwards. K-12 MG1655 (4.64 Mb) called 1,203 clusters and the larger, more
+accessory-rich O157:H7 Sakai (5.50 Mb) called only 722. Cutting on identity,
+estimated as `containment ** (1/k)`, gives 2,886 and 3,500 — the right way
+round. `--threshold` still cuts on raw containment if you want the old
+behaviour.
 
 This is exact k-mer containment, so it needs no BLAST and no compiled
-dependency, and it tolerates a few percent of nucleotide divergence. It will not
-resolve paralogues or alleles; if you need that, run Roary and pass the result
-with `--features`.
+dependency. It will not resolve paralogues or alleles; if you need that, run
+Roary and pass the result with `--features`.
 
 ---
 
@@ -437,7 +457,8 @@ published data and is the default for that reason.
 ### `panpred predict`
 
 ```
-panpred predict --fasta A.fasta [B.fasta ...] --panel panel.fa --model-dir models/
+panpred predict --fasta A.fasta [B.fasta ...]
+panpred predict --fasta A.fasta --typing
 panpred predict --features presence_absence.csv --model-file models/CIP_gb_G.panpred
 panpred predict --features presence_absence.csv --task growth --drug CTX
 ```
@@ -449,7 +470,7 @@ answers with a label and a growth model with a number.
 | Option | Default | Meaning |
 |---|---|---|
 | `-f, --fasta` | | assembly FASTA file(s), optionally gzipped |
-| `--panel` | | reference panel, required with `--fasta` |
+| `--panel` | PanPred's own | reference panel of cluster sequences |
 | `--features` | | a ready-made presence/absence table instead |
 | `-s, --structure` | | population structure, if the model uses it |
 | `--year` | | year of isolation, if the model uses it |
@@ -460,10 +481,12 @@ answers with a label and a growth model with a number.
 | `--assay` | all | growth models only: `yield` or `doubling` |
 | `--concentration` | all | growth models only: `low`, `medium` or `high` |
 | `-k, --kmer` | `31` | k-mer length for gene calling |
-| `-t, --threshold` | `0.8` | containment needed to call a gene present |
+| `--identity` | `0.95` | nucleotide identity needed to call a cluster present |
+| `-t, --threshold` | | cut on raw k-mer containment instead, as before 1.3 |
 | `--qc` | `normal` | `normal`, `strict` or `off` |
 | `--force` | off | predict even for samples that fail QC |
 | `--explain` | off | list influential genes found in each genome |
+| `--typing` | off | also type each assembly: species, ST, phylo-group, genes |
 | `-o, --output` | | write predictions to this CSV |
 
 ### `panpred explain`
@@ -513,6 +536,28 @@ models actually predict from, because the published sequences include the core
 genome, which no model uses; the command reports how much of the models'
 feature space the panel covers, and warns if it is under half, which usually
 means the sequences and the models come from different pan-genomes.
+
+### `panpred type`
+
+```
+panpred type isolate.fasta [more.fasta ...]
+panpred type isolate.fasta --json
+panpred type isolate.fasta --no-genes
+```
+
+Species, MLST sequence type, Clermont phylo-group, and CARD and virulence gene
+profiles, all from the assembly. Every database needed ships inside PanPred, so
+this needs no download and no BLAST. Exits non-zero if any assembly is not
+*E. coli*, which makes it usable as a gate in a pipeline.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--identity` | `0.95` | nucleotide identity at which a gene is called present |
+| `--no-genes` | off | skip the CARD and virulence screens, the slow part |
+| `--max-genes` | `15` | how many genes of each kind to print; `--json` prints all |
+
+Roughly three seconds per genome for species, ST and phylo-group, eight with the
+gene screens. See **[TYPING.md](TYPING.md)** for what each answer rests on.
 
 ### `panpred qc`
 

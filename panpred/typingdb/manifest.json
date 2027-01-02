@@ -1,0 +1,76 @@
+{
+  "what": "Reference databases for panpred type: species confirmation, MLST sequence type, Clermont phylo-group, and CARD and virulence gene profiles. Packed so that typing needs no download and no BLAST.",
+  "packed_on": "2027-01-01",
+  "databases": {
+    "mlst": {
+      "scheme": "ecoli_achtman_4",
+      "loci": [
+        "adk",
+        "fumC",
+        "gyrB",
+        "icd",
+        "mdh",
+        "purA",
+        "recA"
+      ],
+      "source": "PubMLST E. coli (Achtman) scheme, via github.com/tseemann/mlst",
+      "scheme_last_updated": "2025-01-03",
+      "reference": "Wirth T et al. Mol Microbiol 60(5):1136-1151, 2006",
+      "files": [
+        "mlst/<locus>.tfa.gz",
+        "mlst/profiles.tsv.gz"
+      ]
+    },
+    "clermont": {
+      "source": "github.com/A-BN/ClermonTyping, data/primers.fasta",
+      "reference": "Clermont O et al. Environ Microbiol Rep 5(1):58-65, 2013; Beghain J et al. Microb Genom 4(7):e000192, 2018",
+      "files": [
+        "clermont_primers.fasta"
+      ],
+      "note": "The decision tree is ported from ClermonTyping 1.4.0 with one deliberate difference: ybgD is carried into the marker set, so phylo-group G can actually be called. Their own code adds ybgD to the tree but not to the marker list, so it never reaches it."
+    },
+    "card": {
+      "source": "CARD, via github.com/tseemann/abricate db/card/sequences",
+      "reference": "Alcock BP et al. Nucleic Acids Res 51(D1):D690-D699, 2023",
+      "files": [
+        "card.fa.gz"
+      ]
+    },
+    "virulence": {
+      "source": "VFDB E. coli set, via github.com/tseemann/abricate db/ecoli_vf/sequences",
+      "reference": "Chen L et al. Nucleic Acids Res 44(D1):D694-D697, 2016",
+      "files": [
+        "virulence.fa.gz"
+      ]
+    }
+  },
+  "gene_calling": {
+    "method": "exact k-mer containment, k=31, no BLAST",
+    "threshold": "0.95 nucleotide identity, estimated as containment ** (1/k)",
+    "why": "Thresholding raw containment measures identity, not presence: one substitution destroys k consecutive k-mers, so 0.80 containment at k=31 silently demands about 99.3% identity. Measured on complete genomes it found acrB, tolC and ampC in K-12 and lost all three in O157:H7 Sakai, where they sit at 98-99% identity. At 0.95 estimated identity the two E. coli agree on 51 CARD genes each, a Salmonella gives 8 and a Staphylococcus 4."
+  },
+  "checked_against": {
+    "Escherichia coli K-12 MG1655": {
+      "species": "Escherichia coli",
+      "mlst": "ST10",
+      "phylogroup": "A"
+    },
+    "Escherichia coli BW25113": {
+      "species": "Escherichia coli",
+      "mlst": "ST10",
+      "phylogroup": "A"
+    },
+    "Escherichia coli O157:H7 Sakai": {
+      "species": "Escherichia coli",
+      "mlst": "ST11",
+      "phylogroup": "E",
+      "virulence": "stx1A, stx1B, stx2A, stx2B, eae, tir, espA all present"
+    },
+    "Salmonella enterica": {
+      "species": "not Escherichia coli"
+    },
+    "Staphylococcus epidermidis": {
+      "species": "not Escherichia coli"
+    }
+  }
+}

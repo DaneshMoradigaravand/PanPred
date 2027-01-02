@@ -398,11 +398,75 @@
       notes.appendChild(el("p", "note error", "Skipped " + name + ": " + data.skipped[name]));
     });
 
+    renderTyping(data.typing || {});
     renderCards(data.predictions || []);
     renderTable(data.predictions || []);
     renderExplanations(data.explanations || {});
     renderQc(data.qc || []);
     byId("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+
+  function geneList(title, hits, limit) {
+    var wrap = el("div", "genelist");
+    wrap.appendChild(el("div", "genelist-title", title + " \u00b7 " + hits.length));
+    if (!hits.length) {
+      wrap.appendChild(el("div", "genelist-empty", "none found"));
+      return wrap;
+    }
+    var row = el("div", "genechips");
+    hits.slice(0, limit).forEach(function (hit) {
+      var chip = el("span", "chip", hit.gene);
+      chip.title = (hit.description || hit.gene) + " \u2014 " + (hit.identity * 100).toFixed(1) + "% identity";
+      row.appendChild(chip);
+    });
+    wrap.appendChild(row);
+    if (hits.length > limit) {
+      wrap.appendChild(el("div", "genelist-more", "and " + (hits.length - limit) + " more"));
+    }
+    return wrap;
+  }
+
+  function typingCard(sample, typed) {
+    var card = el("article", "card typing-card");
+    card.appendChild(el("div", "card-drug", sample));
+
+    var species = typed.species || {};
+    var verdict = el("div", "typing-verdict" + (species.is_ecoli ? " ok" : " bad"));
+    verdict.appendChild(el("span", "typing-species", species.species || "unknown"));
+    verdict.appendChild(el("span", "typing-note", species.is_ecoli
+      ? "PanPred's models apply"
+      : "PanPred's models are E. coli models and do not apply"));
+    card.appendChild(verdict);
+
+    var facts = el("div", "typing-facts");
+    var mlst = typed.mlst || {};
+    var st = mlst.label || "untypable";
+    if (mlst.clonal_complex) st += " \u00b7 " + mlst.clonal_complex;
+    [["Sequence type", st, mlst.profile || ""],
+     ["Phylo-group", (typed.phylogroup || {}).phylogroup || "", typed.phylogroup_means || ""]
+    ].forEach(function (entry) {
+      var item = el("div", "typing-fact");
+      item.appendChild(el("div", "typing-label", entry[0]));
+      item.appendChild(el("div", "typing-value", entry[1]));
+      if (entry[2]) item.appendChild(el("div", "typing-sub", entry[2]));
+      facts.appendChild(item);
+    });
+    card.appendChild(facts);
+
+    card.appendChild(geneList("Resistance genes (CARD)", typed.resistance_genes || [], 18));
+    card.appendChild(geneList("Virulence genes (VFDB)", typed.virulence_genes || [], 18));
+    return card;
+  }
+
+  function renderTyping(typing) {
+    var container = byId("typing-cards");
+    var names = Object.keys(typing || {});
+    container.textContent = "";
+    byId("typing-section").hidden = !names.length;
+    names.forEach(function (sample) {
+      container.appendChild(typingCard(sample, typing[sample]));
+    });
   }
 
   function renderCards(rows) {

@@ -104,6 +104,11 @@ panpred = [
     "pretrained/*.panpred",
     "pretrained/*.md",
     "pretrained/*.json",
+    "pretrained/*.fa.gz",
+    "typingdb/*.json",
+    "typingdb/*.fasta",
+    "typingdb/*.fa.gz",
+    "typingdb/mlst/*.gz",
 ]
 
 [tool.pytest.ini_options]

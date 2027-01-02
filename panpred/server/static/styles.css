@@ -362,3 +362,53 @@ td { font-variant-numeric: tabular-nums; }
   text-transform: none;
   letter-spacing: normal;
 }
+
+/* --- strain typing ----------------------------------------------------- */
+.typing-card { display: block; }
+.typing-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin: 10px 0 14px;
+}
+.typing-verdict.ok { background: rgba(38, 132, 92, 0.10); }
+.typing-verdict.bad { background: rgba(180, 48, 48, 0.10); }
+.typing-species { font-size: 19px; font-weight: 600; font-style: italic; }
+.typing-note { font-size: 12px; opacity: 0.75; }
+.typing-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.typing-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.6;
+}
+.typing-value { font-size: 18px; font-weight: 600; }
+.typing-sub { font-size: 12px; opacity: 0.7; }
+.genelist { margin-top: 12px; }
+.genelist-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.6;
+  margin-bottom: 6px;
+}
+.genelist-empty { font-size: 13px; opacity: 0.6; }
+.genechips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.14);
+  cursor: default;
+}
+.genelist-more { font-size: 12px; opacity: 0.6; margin-top: 5px; }
+/* A sample name is a file name, not a drug code: don't shout it. */
+.typing-card .card-drug { text-transform: none; letter-spacing: normal; }
