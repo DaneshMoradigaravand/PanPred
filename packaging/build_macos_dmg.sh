@@ -56,45 +56,8 @@ if [[ ! -d "$APP" ]]; then
   exit 1
 fi
 
-# --- is everything actually in there? ----------------------------------------
-# A missing data file does not break the build, it breaks the first person to
-# click the feature that needed it: 1.0 shipped without examples/ and 1.3.0
-# without the typing databases, and both times the .app built cleanly. So check
-# the built bundle rather than trusting the spec.
 echo "==> Checking the bundle carries its data"
-RESOURCES="$APP/Contents/Resources"
-MISSING=0
-for required in \
-  "panpred/server/static/index.html" \
-  "panpred/resources/amr_catalogue.tsv" \
-  "panpred/pretrained/pan_genome_reference.fa.gz" \
-  "panpred/typingdb/clermont_primers.fasta" \
-  "panpred/typingdb/card.fa.gz" \
-  "panpred/typingdb/virulence.fa.gz" \
-  "panpred/typingdb/mlst/profiles.tsv.gz" \
-  "examples"
-do
-  if [[ ! -e "$RESOURCES/$required" ]]; then
-    echo "error: $required is missing from the application bundle" >&2
-    MISSING=1
-  fi
-done
-models=$(find "$RESOURCES/panpred/pretrained" -name '*.panpred' 2>/dev/null | wc -l | tr -d ' ')
-if [[ "$models" -lt 44 ]]; then
-  echo "error: only $models models in the bundle; expected 44" >&2
-  MISSING=1
-fi
-loci=$(find "$RESOURCES/panpred/typingdb/mlst" -name '*.tfa.gz' 2>/dev/null | wc -l | tr -d ' ')
-if [[ "$loci" -ne 7 ]]; then
-  echo "error: $loci MLST loci in the bundle; expected 7" >&2
-  MISSING=1
-fi
-if [[ "$MISSING" -ne 0 ]]; then
-  echo "The application would install and then fail at the feature that needs the" >&2
-  echo "missing file. Fix PACKAGE_DATA in packaging/panpred.spec and rebuild." >&2
-  exit 1
-fi
-echo "    $models models, $loci MLST loci, panel and databases all present"
+packaging/check_bundle.sh "$APP"
 
 # --- signing -----------------------------------------------------------------
 if [[ -n "${PANPRED_CODESIGN_IDENTITY:-}" ]]; then

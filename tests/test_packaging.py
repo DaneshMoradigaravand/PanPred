@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import ast
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -158,3 +160,100 @@ def test_the_examples_are_bundled():
     """The interface offers the bundled example, so it has to be in the bundle."""
     assert (ROOT / "examples").is_dir()
     assert 'EXAMPLES = ROOT / "examples"' in SPEC.read_text(encoding="utf-8")
+
+
+# --- the checker that runs against the built application ---------------------
+#
+# packaging/check_bundle.sh is the last line of defence: it looks inside the
+# frozen .app before it is wrapped in a .dmg. It only ever runs on a macOS
+# release build, which is exactly the run nobody watches, so these tests
+# exercise it here against a bundle laid out by hand.
+
+CHECKER = ROOT / "packaging" / "check_bundle.sh"
+
+
+def required_bundle_paths() -> list[str]:
+    """The paths check_bundle.sh insists on, read out of the script."""
+    text = CHECKER.read_text(encoding="utf-8")
+    body = text.split("REQUIRED=(", 1)[1].split(")", 1)[0]
+    paths = re.findall(r'"([^"]+)"', body)
+    assert paths, "check_bundle.sh lists no required paths"
+    return paths
+
+
+def build_a_bundle(root: Path) -> Path:
+    """Lay out a bundle that should pass, with every file empty."""
+    app = root / "PanPred.app"
+    resources = app / "Contents" / "Resources"
+    for relative in required_bundle_paths():
+        target = resources / relative
+        if relative == "examples":
+            target.mkdir(parents=True, exist_ok=True)
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+    models = resources / "panpred" / "pretrained"
+    for index in range(44):
+        (models / f"model{index}.panpred").touch()
+    loci = resources / "panpred" / "typingdb" / "mlst"
+    for locus in ("adk", "fumC", "gyrB", "icd", "mdh", "purA", "recA"):
+        (loci / f"{locus}.tfa.gz").touch()
+    return app
+
+
+def run_checker(app: Path):
+    return subprocess.run(
+        ["bash", str(CHECKER), str(app)], capture_output=True, text=True
+    )
+
+
+def test_the_checker_passes_a_complete_bundle(tmp_path):
+    result = run_checker(build_a_bundle(tmp_path))
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "removed",
+    [
+        "panpred/typingdb/clermont_primers.fasta",
+        "panpred/typingdb/mlst/profiles.tsv.gz",
+        "panpred/pretrained/pan_genome_reference.fa.gz",
+        "panpred/server/static/index.html",
+        "examples",
+    ],
+)
+def test_the_checker_catches_a_missing_file(tmp_path, removed):
+    """The 1.3.0 bug, and the 1.0 one, reproduced against the checker."""
+    app = build_a_bundle(tmp_path)
+    target = app / "Contents" / "Resources" / removed
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink()
+    result = run_checker(app)
+    assert result.returncode != 0, f"removing {removed} did not fail the check"
+    assert removed in result.stderr
+
+
+def test_the_checker_counts_the_models(tmp_path):
+    app = build_a_bundle(tmp_path)
+    for model in sorted((app / "Contents" / "Resources" / "panpred" / "pretrained").glob("*.panpred"))[:5]:
+        model.unlink()
+    result = run_checker(app)
+    assert result.returncode != 0
+    assert "expected at least 44" in result.stderr
+
+
+def test_the_checker_rejects_something_that_is_not_a_bundle(tmp_path):
+    result = run_checker(tmp_path / "nothing.app")
+    assert result.returncode != 0
+
+
+def test_everything_the_checker_wants_exists_in_the_source_tree():
+    """The checker must not ask for a file PanPred does not have."""
+    for relative in required_bundle_paths():
+        if relative == "examples":
+            assert (ROOT / "examples").is_dir()
+            continue
+        assert relative.startswith("panpred/")
+        assert (ROOT / relative).exists(), f"check_bundle.sh asks for {relative}, which does not exist"
