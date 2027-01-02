@@ -56,6 +56,9 @@ if [[ ! -d "$APP" ]]; then
   exit 1
 fi
 
+echo "==> Checking the bundle carries its data"
+packaging/check_bundle.sh "$APP"
+
 # --- signing -----------------------------------------------------------------
 if [[ -n "${PANPRED_CODESIGN_IDENTITY:-}" ]]; then
   echo "==> Signing with ${PANPRED_CODESIGN_IDENTITY}"
