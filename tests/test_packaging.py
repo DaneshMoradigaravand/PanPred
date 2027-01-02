@@ -14,10 +14,10 @@ rather than from a list someone has to remember to update.
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
-import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "panpred"
@@ -61,8 +61,55 @@ def spec_package_data() -> tuple[str, ...]:
 
 
 def package_data_patterns() -> list[str]:
+    """The glob patterns a pip install carries, read from pyproject.toml.
+
+    ``tomllib`` arrived in Python 3.11 and PanPred supports 3.9, so on the older
+    interpreters this reads the one table it needs by hand. Both paths are
+    exercised: ``test_both_readers_of_pyproject_agree`` compares them wherever
+    ``tomllib`` exists, so the hand-written one cannot quietly drift.
+    """
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        return _package_data_by_hand()
     config = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     return config["tool"]["setuptools"]["package-data"]["panpred"]
+
+
+def _package_data_by_hand() -> list[str]:
+    """Read ``[tool.setuptools.package-data] panpred`` without a TOML parser."""
+    text = PYPROJECT.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    try:
+        start = lines.index("[tool.setuptools.package-data]")
+    except ValueError:  # pragma: no cover - the table is asserted to exist below
+        raise AssertionError(
+            "pyproject.toml has no [tool.setuptools.package-data] table"
+        ) from None
+    patterns: list[str] = []
+    inside = False
+    for line in lines[start + 1 :]:
+        stripped = line.strip()
+        if stripped.startswith("["):  # the next table
+            break
+        if not inside:
+            if stripped.startswith("panpred"):
+                inside = True
+            else:
+                continue
+        if inside:
+            patterns.extend(re.findall(r'"([^"]+)"', stripped))
+            if stripped.endswith("]"):
+                break
+    assert patterns, "no package-data patterns found for panpred"
+    return patterns
+
+
+def test_both_readers_of_pyproject_agree():
+    """The fallback reader must return exactly what tomllib returns."""
+    tomllib = pytest.importorskip("tomllib", reason="Python 3.11 or newer only")
+    config = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
+    assert _package_data_by_hand() == config["tool"]["setuptools"]["package-data"]["panpred"]
 
 
 def covered_by(directory: str, entries) -> bool:
