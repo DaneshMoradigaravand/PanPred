@@ -20,15 +20,28 @@ ROOT = Path(os.getcwd())
 PACKAGE = ROOT / "panpred"
 PAYLOAD = ROOT / "packaging" / "payload"
 
-datas = [
-    (str(PACKAGE / "server" / "static"), "panpred/server/static"),
-    (str(PACKAGE / "resources"), "panpred/resources"),
-]
+# Every directory of package data the application needs at runtime. A frozen
+# build carries only what is listed here: anything left out is simply absent
+# from the .app, and the first person to click the feature that needs it finds
+# out. That has happened twice -- examples/ in 1.0, the typing databases in
+# 1.3 -- so the list is data, and tests/test_packaging.py asserts that it
+# covers every data directory in the package.
+PACKAGE_DATA = (
+    "server/static",   # the interface itself
+    "resources",       # icons and the AMR catalogue
+    "pretrained",      # the models and the reference panel
+    "typingdb",        # MLST, Clermont primers, CARD, virulence
+)
 
-# The pretrained models, so the application predicts the moment it opens.
-PRETRAINED = PACKAGE / "pretrained"
-if PRETRAINED.is_dir():
-    datas.append((str(PRETRAINED), "panpred/pretrained"))
+datas = []
+for relative in PACKAGE_DATA:
+    source = PACKAGE / relative
+    if not source.is_dir():
+        raise SystemExit(
+            f"panpred/{relative} is missing from the source tree; the build would "
+            "produce an application with that feature silently broken."
+        )
+    datas.append((str(source), f"panpred/{relative}"))
 
 # The interface offers a bundled example, so the example has to be bundled:
 # without this the app ships with that option greyed out.

@@ -436,6 +436,15 @@ python tools/render_assets.py
 
 ## What changed
 
+### 1.3.1
+
+- The typing databases were missing from the macOS application. They were in the
+  package and in a pip install, but not in the frozen bundle, so the installed
+  app reported the Clermont primer set missing from its own Resources directory
+  and refused to predict. The build now lists them, checks the bundle it has just
+  built before wrapping it, and a test fails if any data directory in the package
+  is left out of either install path.
+
 ### 1.3
 
 - **Predicting from an assembly needs nothing else.** The reference panel built
